@@ -140,6 +140,65 @@
     (?reachability mc:concernsObject ?o)
 ]
 
+# Store candidates use a named empty/full capacity profile. The empty state
+# and grasp binding are planning preconditions, so earlier actions may enable them.
+# At execution the held object's pose shares the grasp binding's source region.
+[rule-storegraspable:
+    (?a rdf:type mc:EmbodiedAgent), (?a dul:hasConstituent ?e),
+    (?e rdf:type mc:RobotEmbodiment),
+    (?e dul:hasPart ?gripper), (?gripper rdf:type mc:RobotPart),
+    (?gripper dul:hasRole ?graspRole), (?graspRole rdf:type mc:GraspingReferencePart),
+    (?gripper dul:hasQuality ?g), (?g rdf:type soho:GraspObjectCapability),
+    (?gripper dul:hasQuality ?gp), (?gp rdf:type mc:Pose),
+    (?e dul:hasPart ?base), (?base rdf:type mc:RobotPart),
+    (?base dul:hasRole ?navRole), (?navRole rdf:type mc:NavigationReferencePart),
+    (?base dul:hasQuality ?n), (?n rdf:type mc:NavigationCapability),
+    (?base dul:hasQuality ?bp), (?bp rdf:type mc:Pose),
+    (?l rdf:type mc:NavigationLocation), (?l dul:hasQuality ?r),
+    (?r rdf:type mc:ReachabilityDisposition), (?r mc:connects ?k),
+    (?l dul:hasQuality ?lp), (?lp rdf:type mc:Pose), (?lp dul:hasRegion ?source),
+    (?k dul:hasQuality ?kp), (?kp rdf:type mc:Pose), (?kp dul:hasRegion ?destination),
+    (?k dul:hasQuality ?c), (?c rdf:type mc:Containment),
+    (?c mc:hasEmptyCapacityRegion ?empty), (?c mc:hasFullCapacityRegion ?full),
+    (?empty rdf:type mc:NumericCapacityRegion), (?full rdf:type mc:NumericCapacityRegion),
+    (?empty mc:hasCapacity ?max), (?empty mc:hasCapacityMax ?emptyMax), equal(?max, ?emptyMax),
+    (?full mc:hasCapacity ?remaining), equal(?remaining, 0),
+    (?full mc:hasCapacityMax ?fullMax), equal(?max, ?fullMax),
+    (?o rdf:type mc:InteractingObject), (?o mc:hasStorageDemand ?demand),
+    (?o dul:hasQuality ?op), (?op rdf:type mc:Pose),
+    notEqual(?o, ?k), notEqual(?op, ?kp),
+    greaterThan(?demand, 0), le(?demand, ?max),
+    makeTemp(?s), makeTemp(?nav), makeTemp(?grasp), makeTemp(?capacity),
+    makeTemp(?stored), makeTemp(?poseChange), makeTemp(?capacityChange),
+    ->
+    (?s rdf:type mc:StoreGraspable), (?s soho:canBePerformedBy ?a), (?s soho:hasTarget ?o),
+    (?s soho:requires mc:storeNumericPlanning),
+    (?s mc:hasPreconditionOn ?bp), (?s mc:hasPreconditionOn ?op),
+    (?s mc:hasPreconditionOn ?kp), (?s mc:hasPreconditionOn ?c),
+    (?s soho:hasEffectOn ?op), (?s soho:hasEffectOn ?c),
+    (?s mc:requiresAlignment ?nav), (?nav rdf:type mc:RegionGuardAlignment),
+    (?nav mc:concernsObject ?base), (?nav mc:concernsQuality ?bp),
+    (?nav mc:hasBeliefAlignmentValue ?source),
+    (?s mc:requiresAlignment ?grasp), (?s mc:negatesAlignment ?grasp),
+    (?grasp rdf:type mc:QualityBindingAlignment),
+    (?grasp mc:concernsObject ?gripper), (?grasp mc:concernsObject ?o),
+    (?grasp mc:concernsQuality ?gp), (?grasp mc:concernsQuality ?op),
+    (?grasp mc:hasBeliefAlignmentValue ?source),
+    (?s mc:requiresAlignment ?capacity), (?capacity rdf:type mc:RegionGuardAlignment),
+    (?capacity mc:concernsObject ?k), (?capacity mc:concernsQuality ?c),
+    (?capacity mc:hasBeliefAlignmentValue ?empty),
+    (?s mc:assertsAlignment ?stored), (?stored rdf:type mc:QualityBindingAlignment),
+    (?stored mc:concernsObject ?k), (?stored mc:concernsObject ?o),
+    (?stored mc:concernsQuality ?kp), (?stored mc:concernsQuality ?op),
+    (?stored mc:hasBeliefAlignmentValue ?destination),
+    (?s mc:assertsAlignment ?poseChange), (?poseChange rdf:type mc:RegionChangeAlignment),
+    (?poseChange mc:concernsObject ?o), (?poseChange mc:concernsQuality ?op),
+    (?poseChange mc:hasInitialValue ?source), (?poseChange mc:hasResultingValue ?destination),
+    (?s mc:assertsAlignment ?capacityChange), (?capacityChange rdf:type mc:RegionChangeAlignment),
+    (?capacityChange mc:concernsObject ?k), (?capacityChange mc:concernsQuality ?c),
+    (?capacityChange mc:hasInitialValue ?empty), (?capacityChange mc:hasResultingValue ?full)
+]
+
 # Infer a contextual PlaceGraspable for each explicitly modeled manipulation
 # location connected from a navigation location. The navigation-reference pose
 # guards the robot location, the existing gripper/object binding is required and

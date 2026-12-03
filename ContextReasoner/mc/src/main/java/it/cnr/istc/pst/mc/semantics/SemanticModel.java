@@ -450,7 +450,7 @@ public class SemanticModel extends KnowledgeGraph<Model> {
 
         // assert static object resource
         Resource obj = this.assertResourceOfType(
-            MetacognitionDictionary.NS.getUri() + "StaticObject"
+            MetacognitionDictionary.NS.getUri() + "EnvironmentObject"
         );
 
         // assert the object's qualities

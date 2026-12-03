@@ -23,7 +23,7 @@ ex:drill1 a mc:InteractingObject ;
         ex:drill1_orientation,
         ex:drill1_pose .
 
-ex:drill1_movable a mc:MovableDisposition .
+ex:drill1_movable a mc:ObjectDisposition .
 
 ex:drill1_orientation a mc:Orientation ;
     dul:hasRegion ex:orientation_region_default .
@@ -198,7 +198,7 @@ ex:relay1 a mc:InteractingObject ;
         ex:relay1_orientation,
         ex:relay1_pose .
 
-ex:relay1_movable a mc:MovableDisposition .
+ex:relay1_movable a mc:ObjectDisposition .
 
 ex:relay1_orientation a mc:Orientation ;
     dul:hasRegion ex:orientation_region_default .
@@ -218,7 +218,7 @@ ex:screwdriver1 a mc:InteractingObject ;
         ex:screwdriver1_orientation,
         ex:screwdriver1_pose .
 
-ex:screwdriver1_movable a mc:MovableDisposition .
+ex:screwdriver1_movable a mc:ObjectDisposition .
 
 ex:screwdriver1_orientation a mc:Orientation ;
     dul:hasRegion ex:orientation_region_default .
@@ -226,7 +226,7 @@ ex:screwdriver1_orientation a mc:Orientation ;
 ex:screwdriver1_pose a mc:Pose ;
     dul:hasRegion ex:region_place1 .
 
-ex:table1 a mc:StaticObject ;
+ex:table1 a mc:EnvironmentObject ;
     dul:hasQuality ex:table1_orientation,
         ex:table1_pose .
 
@@ -236,7 +236,7 @@ ex:table1_orientation a mc:Orientation ;
 ex:table1_pose a mc:Pose ;
     dul:hasRegion ex:region_place1 .
 
-ex:table2 a mc:StaticObject ;
+ex:table2 a mc:EnvironmentObject ;
     dul:hasQuality ex:table2_orientation,
         ex:table2_pose .
 
@@ -246,7 +246,7 @@ ex:table2_orientation a mc:Orientation ;
 ex:table2_pose a mc:Pose ;
     dul:hasRegion ex:region_place2 .
 
-ex:table3 a mc:StaticObject ;
+ex:table3 a mc:EnvironmentObject ;
     dul:hasQuality ex:table3_orientation,
         ex:table3_pose .
 

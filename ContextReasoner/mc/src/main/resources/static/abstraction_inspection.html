@@ -65,7 +65,7 @@
     <nav class="nav" aria-label="Metacognition tools">
       <a href="/sparql_gui.html">SPARQL console</a>
       <a class="active" href="/abstraction_inspection.html">Knowledge inspection</a>
-      <a href="/knowledge_editor.html">ABox editor</a>
+      <a href="/knowledge_editor.html">ABox browser</a>
     </nav>
     <header>
       <h1>Knowledge Abstraction Inspection</h1>
@@ -95,6 +95,12 @@
     const short=value=>{ if(!value)return ''; const hash=value.lastIndexOf('#'); const slash=value.lastIndexOf('/'); return value.slice(Math.max(hash,slash)+1)||value; };
     const setStatus=(text,kind='')=>{ statusEl.textContent=text; statusEl.className='status '+(kind||'muted'); };
     const json=value=>JSON.stringify(value,null,2);
+    const human=value=>value.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replaceAll('_',' ');
+    const actionNames={MoveTo:'Move to location',PickGraspable:'Pick up object',PlaceGraspable:'Place object',StoreGraspable:'Store object'};
+    const actionName=type=>actionNames[type]||human(type);
+    const partNames={requiresAlignment:'Requires',assertsAlignment:'Adds',negatesAlignment:'Removes'};
+    const roleNames={canBePerformedBy:'Robot',hasTarget:'Target',requiresCapability:'Capability',
+      hasPreconditionOn:'Checks',hasEffectOn:'Changes',...partNames};
 
     async function loadSchemas(){
       refreshEl.disabled=true; setStatus('Reading current inferred knowledge…');
@@ -110,14 +116,19 @@
 
     function renderSchemas(schemas){
       schemasEl.replaceChildren();
+      if(!schemas.some(schema=>schema.signatureId===selectedId)){
+        selectedId=null;
+        detailEl.className='empty';
+        detailEl.textContent='Select a schema to inspect its matching actions.';
+      }
       if(!schemas.length){ schemasEl.innerHTML='<div class="empty">No grounded Function schemas are currently inferred.</div>'; detailEl.className='empty'; detailEl.textContent='Load or update a scenario, then refresh this inspection.'; return; }
       schemas.forEach(schema=>{
         const wrap=document.createElement('div');
         const button=document.createElement('button'); button.className='schema'+(schema.signatureId===selectedId?' selected':'');
-        const title=document.createElement('strong'); title.textContent=schema.functionType;
-        const badge=document.createElement('span'); badge.className='badge'; badge.textContent=`${schema.groundingCount} grounding${schema.groundingCount===1?'':'s'} · ${schema.signatureId}`;
+        button.dataset.signature=schema.signatureId;
+        const title=document.createElement('strong'); title.textContent=actionName(schema.functionType); title.title=schema.functionType;
+        const badge=document.createElement('span'); badge.className='badge'; badge.textContent=`${schema.groundingCount} matching action${schema.groundingCount===1?'':'s'}`;
         button.append(title,badge);
-        if(schema.alignmentConstraints?.length){ const preview=document.createElement('span'); preview.className='constraint-preview'; preview.textContent=schema.alignmentConstraints.map(constraintLabel).join(' · '); button.append(preview); }
         button.addEventListener('click',()=>selectSchema(schema.signatureId));
         const details=document.createElement('details'); const summary=document.createElement('summary'); summary.textContent='Schema JSON';
         const pre=document.createElement('pre'); pre.textContent=json(schema); details.append(summary,pre); wrap.append(button,details); schemasEl.append(wrap);
@@ -125,28 +136,38 @@
     }
 
     async function selectSchema(signatureId){
-      selectedId=signatureId; [...document.querySelectorAll('.schema')].forEach(b=>b.classList.toggle('selected',b.textContent.includes(signatureId)));
+      selectedId=signatureId; [...document.querySelectorAll('.schema')].forEach(b=>b.classList.toggle('selected',b.dataset.signature===signatureId));
       detailEl.className='empty'; detailEl.textContent='Loading grounded subgraphs…';
       try {
         const response=await fetch(`/metacognition/api/abstraction/${encodeURIComponent(signatureId)}/groundings`);
         if(!response.ok) throw new Error(`HTTP ${response.status}`);
-        renderDetail(await response.json());
-      } catch(error) { detailEl.textContent=`Unable to inspect schema: ${error.message}`; }
+        const payload=await response.json();
+        if(selectedId===signatureId) renderDetail(payload);
+      } catch(error) { if(selectedId===signatureId) detailEl.textContent=`Unable to inspect schema: ${error.message}`; }
     }
 
     function renderDetail(payload){
       detailEl.className=''; detailEl.replaceChildren();
-      const heading=document.createElement('h2'); heading.textContent=`${payload.schema.functionType} groundings`;
-      const note=document.createElement('p'); note.className='muted'; note.textContent=`${payload.groundings.length} inferred Function individual(s) share this typed relational and Belief Alignment pattern.`;
+      const heading=document.createElement('h2'); heading.textContent=actionName(payload.schema.functionType);
+      const note=document.createElement('p'); note.className='muted'; note.textContent=`${payload.groundings.length} matching actions. Open an action below to see its graph and RDF details.`;
       const constraints=document.createElement('div'); constraints.className='constraint-panel';
-      (payload.schema.alignmentConstraints||[]).forEach(constraint=>{ const row=document.createElement('div'); row.className='constraint-row'; const association=document.createElement('span'); association.textContent=`${constraint.association} ${constraint.alignmentType}: objects [${constraint.objects.join(', ')}], qualities [${constraint.qualities.join(', ')}] `; const transition=document.createElement('span'); transition.className='transition'; transition.textContent=alignmentValues(constraint); row.append(association,transition); constraints.append(row); });
+      (payload.schema.alignmentConstraints||[]).forEach(constraint=>{
+        const row=document.createElement('div'); row.className='constraint-row';
+        const label=document.createElement('strong');
+        label.textContent=`${partNames[constraint.association]||human(constraint.association)} · ${human(constraint.alignmentType)}`;
+        const line=document.createElement('div'); line.className='transition';
+        line.textContent=[constraint.objects.join(', '),constraint.qualities.join(', '),alignmentValues(constraint)].filter(Boolean).join(' · ');
+        row.append(label,line); constraints.append(row);
+      });
+      const property=operand=>`${human(short(operand.propertyUri))} of ${operand.variable}`;
+      (payload.schema.numericConstraints||[]).forEach(constraint=>{
+        const row=document.createElement('div'); row.className='constraint-row';
+        row.textContent=`Requires · ${property(constraint.left)} ${constraint.operator==='<=' ? '≤' : constraint.operator} ${constraint.right?property(constraint.right):constraint.constant}`;
+        constraints.append(row);
+      });
       const list=document.createElement('div'); list.className='grounding-list';
       payload.groundings.forEach((grounding,index)=>list.append(renderGrounding(grounding,index)));
       detailEl.append(heading,note,constraints,list);
-    }
-
-    function constraintLabel(constraint){
-      return `${constraint.alignmentType}: ${alignmentValues(constraint)}`;
     }
 
     function alignmentValues(constraint){
@@ -159,21 +180,21 @@
       const card=document.createElement('details'); card.className='grounding-item';
       const summary=document.createElement('summary'); summary.className='grounding-summary';
       const head=document.createElement('div'); head.className='grounding-head';
-      const title=document.createElement('h3'); title.textContent=`Function ${index+1}`;
+      const title=document.createElement('h3'); title.textContent=`Action ${index+1}`;
       const id=document.createElement('span'); id.className='grounding-id'; id.title=grounding.id; id.textContent=short(grounding.id);
-      head.append(title,id);
+      head.append(title);
       const signature=document.createElement('div'); signature.className='grounded-signature';
-      groundedSignature(grounding).forEach(item=>{ const chip=document.createElement('span'); chip.className='role-chip'; const role=document.createElement('b'); role.textContent=item.role; chip.append(role,document.createTextNode(` → ${item.value}`)); signature.append(chip); });
+      groundedSignature(grounding).forEach(item=>{ const chip=document.createElement('span'); chip.className='role-chip'; const role=document.createElement('b'); role.textContent=roleNames[item.role]||human(item.role); chip.append(role,document.createTextNode(` → ${item.value}`)); signature.append(chip); });
       summary.append(head,signature);
       const content=document.createElement('div'); content.className='grounding-content';
       const graph=document.createElement('div'); graph.className='graph'; drawGraph(graph,grounding.triples);
-      const details=document.createElement('details'); details.open=true; const dataSummary=document.createElement('summary'); dataSummary.textContent='Related triples and JSON';
+      const details=document.createElement('details'); const dataSummary=document.createElement('summary'); dataSummary.textContent='RDF triples and JSON';
       const table=tripleTable(grounding.triples); const pre=document.createElement('pre'); pre.textContent=json(grounding);
-      details.append(dataSummary,table,pre); content.append(graph,details); card.append(summary,content); return card;
+      details.append(dataSummary,id,table,pre); content.append(graph,details); card.append(summary,content); return card;
     }
 
     function groundedSignature(grounding){
-      const structuralRoles=new Set(['canBePerformedBy','hasTarget','hasPreconditionOn','hasEffectOn']);
+      const structuralRoles=new Set(['canBePerformedBy','hasTarget','requiresCapability','hasPreconditionOn','hasEffectOn']);
       const result=grounding.triples.filter(t=>t.subject===grounding.id && structuralRoles.has(t.predicate))
         .map(t=>({role:t.predicate,value:short(t.object)}));
       ['requiresAlignment','assertsAlignment','negatesAlignment'].forEach(role=>{

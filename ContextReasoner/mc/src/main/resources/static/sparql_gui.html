@@ -237,6 +237,8 @@
     }
 
     #scenarioButtons { display:flex; flex-direction:column; gap:10px; }
+    .scenario-card { border:1px solid var(--border); border-radius:12px; padding:12px; }
+    .scenario-card p { margin:8px 0 0; font-size:.9rem; line-height:1.45; }
 
     @media (max-width: 900px) {
       .grid {
@@ -250,7 +252,7 @@
     <nav class="nav" aria-label="Metacognition tools">
       <a class="active" href="/sparql_gui.html">SPARQL console</a>
       <a href="/abstraction_inspection.html">Knowledge inspection</a>
-      <a href="/knowledge_editor.html">ABox editor</a>
+      <a href="/knowledge_editor.html">ABox browser</a>
     </nav>
     <div class="header">
       <h1 class="title">Metacognition SPARQL Console</h1>
@@ -310,19 +312,16 @@ WHERE {
       </section>
 
       <aside class="card">
-        <h2>Backend Actions</h2>
+        <h2>Load an ABox scenario</h2>
 
         <p class="footer-note">
-          Execute backend REST operations directly from the GUI.
+          Loading a scenario replaces the current ABox and refreshes inference.
         </p>
 
         <div class="action-group" style="margin-top: 20px;">
           <div id="scenarioButtons"><span class="footer-note">Discovering ABox scenarios…</span></div>
         </div>
 
-        <div class="footer-note" style="margin-top: 18px;">
-          Buttons invoke backend REST APIs using <code>fetch()</code>.
-        </div>
       </aside>
 
 
@@ -632,6 +631,26 @@ WHERE {
         }
       }
 
+    const mobipickInventory = '1 robot (4 parts), 3 tables, 4 navigation locations, 3 placement sites and 3 graspable objects (drill, relay and screwdriver).';
+    const scenarioNotes = {
+      'programmatic-uc1': [
+        '1 robot (4 parts), 4 tables, 5 navigation locations, 1 placement site and 1 graspable object (milk box).',
+        'Expect MoveTo between navigation locations, Pick for the milk box and Place at the table site.'
+      ],
+      'mobipick_baseline_part_aware': [
+        mobipickInventory,
+        'Expect MoveTo between connected locations, Pick for reachable objects and Place at reachable placement sites.'
+      ],
+      'mobipick_box_capacity_1_part_aware': [
+        mobipickInventory + ' Adds 1 storage box with capacity 1.',
+        'Expect MoveTo, Pick and Place, including manipulation of the box itself, plus one Store schema for the relay and screwdriver. The drill requires 2 units and remains available for Pick and Place.'
+      ],
+      'mobipick_box_capacity_2_part_aware': [
+        mobipickInventory + ' Adds 1 storage box with capacity 2.',
+        'Expect MoveTo, Pick and Place, including manipulation of the box itself, plus one Store schema with three groundings. The drill, relay and screwdriver all fit individually.'
+      ]
+    };
+
     async function loadScenarioCatalog() {
       try {
         const response = await fetch('/metacognition/api/knowledge/scenarios');
@@ -641,13 +660,22 @@ WHERE {
         (catalog.scenarios || []).forEach(scenario => {
           const button = document.createElement('button');
           button.className = scenario.active ? 'primary' : 'secondary';
-          button.textContent = `${scenario.active ? '● ' : ''}${scenario.label}`;
+          button.textContent = `${scenario.active ? 'Reload' : 'Load'} ${scenario.label}`;
           button.title = scenario.source;
           button.onclick = async () => {
             await callApi(`/metacognition/api/knowledge/scenarios/${encodeURIComponent(scenario.id)}/load`, 'POST');
             await loadScenarioCatalog();
           };
-          scenarioButtonsEl.append(button);
+          const card = document.createElement('div');
+          card.className = 'scenario-card';
+          card.append(button);
+          const notes = Object.hasOwn(scenarioNotes, scenario.id) ? scenarioNotes[scenario.id] : [scenario.source];
+          notes.forEach(note => {
+            const paragraph = document.createElement('p');
+            paragraph.textContent = note;
+            card.append(paragraph);
+          });
+          scenarioButtonsEl.append(card);
         });
       } catch (error) {
         scenarioButtonsEl.textContent = `Cannot list ABox scenarios: ${error.message}`;

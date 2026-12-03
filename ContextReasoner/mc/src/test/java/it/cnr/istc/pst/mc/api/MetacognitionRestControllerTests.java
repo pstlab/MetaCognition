@@ -68,6 +68,60 @@ class MetacognitionRestControllerTests {
     }
 
     @Test
+    void storeGroundingsRespectCapacityAndKeepOversizedObjectsPlaceable() throws Exception {
+        for (int capacity : new int[] {1, 2}) {
+            mvc.perform(post("/metacognition/api/knowledge/scenarios/{scenarioId}/load",
+                    "mobipick_box_capacity_" + capacity + "_part_aware"))
+                    .andExpect(status().isOk());
+
+            var store = abstraction.abstractCurrentKnowledge().schemas().stream()
+                    .filter(schema -> schema.functionType().equals("StoreGraspable")).toList();
+            assertThat(store).hasSize(1).allSatisfy(schema ->
+                    assertThat(schema.numericConstraints()).extracting(constraint -> constraint.operator())
+                            .containsExactly(">", "<="));
+            assertThat(store.get(0).groundingCount()).isEqualTo(capacity + 1);
+            var alignments = store.get(0).alignmentConstraints();
+            var grasp = alignments.stream().filter(alignment ->
+                    alignment.association().equals("requiresAlignment")
+                            && alignment.alignmentType().equals("QualityBindingAlignment"))
+                    .findFirst().orElseThrow();
+            assertThat(alignments).anySatisfy(alignment -> {
+                assertThat(alignment.alignmentType()).isEqualTo("RegionChangeAlignment");
+                assertThat(alignment.initialValues()).isEqualTo(grasp.values());
+                assertThat(alignment.resultingValues()).isNotEqualTo(grasp.values());
+            });
+            mvc.perform(get("/metacognition/api/abstraction/{signatureId}/groundings",
+                            store.get(0).signatureId()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.schema.numericConstraints[1].operator").value("<="))
+                    .andExpect(jsonPath("$.groundings[0].triples[?(@.predicate == 'hasStorageDemand')]").exists());
+            assertThat(knowledge.select(false, """
+                    PREFIX mc: <http://pst.istc.cnr.it/ontologies/2026/metacognition#>
+                    PREFIX dul: <http://www.loa-cnr.it/ontologies/DUL.owl#>
+                    PREFIX ex: <http://pst.istc.cnr.it/ontologies/2026/mobipick-abox#>
+                    SELECT ?region WHERE {
+                      ex:box1_containment dul:hasRegion ?region ; mc:hasFullCapacityRegion ?region .
+                    }
+                    """).hasNext()).isFalse();
+            assertThat(hasGroundedTarget("StoreGraspable", "drill1")).isEqualTo(capacity == 2);
+            assertThat(hasGroundedTarget("PlaceGraspable", "drill1")).isTrue();
+            assertThat(hasGroundedTarget("PickGraspable", "drill1")).isTrue();
+            assertThat(hasGroundedTarget("PickGraspable", "box1")).isTrue();
+            assertThat(hasGroundedTarget("PlaceGraspable", "box1")).isTrue();
+            assertThat(hasGroundedTarget("StoreGraspable", "box1")).isFalse();
+        }
+    }
+
+    private boolean hasGroundedTarget(String function, String object) {
+        return knowledge.select(false, """
+                PREFIX mc: <http://pst.istc.cnr.it/ontologies/2026/metacognition#>
+                PREFIX soho: <http://pst.istc.cnr.it/ontologies/2019/01/soho#>
+                PREFIX ex: <http://pst.istc.cnr.it/ontologies/2026/mobipick-abox#>
+                SELECT ?action WHERE { ?action a mc:%s ; soho:hasTarget ex:%s }
+                """.formatted(function, object)).hasNext();
+    }
+
+    @Test
     void bundledABoxScenariosCanBeDiscoveredAndLoaded() throws Exception {
         mvc.perform(get("/metacognition/api/knowledge/scenarios"))
                 .andExpect(status().isOk())

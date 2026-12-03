@@ -30,6 +30,8 @@ import org.springframework.stereotype.Service;
 
 import it.cnr.istc.pst.mc.api.AbstractionResponse;
 import it.cnr.istc.pst.mc.api.AbstractionResponse.ActionSchema;
+import it.cnr.istc.pst.mc.api.AbstractionResponse.NumericConstraint;
+import it.cnr.istc.pst.mc.api.AbstractionResponse.NumericProperty;
 import it.cnr.istc.pst.mc.api.AbstractionResponse.AlignmentConstraint;
 import it.cnr.istc.pst.mc.api.AbstractionResponse.Parameter;
 import it.cnr.istc.pst.mc.api.AbstractionResponse.StateCondition;
@@ -63,6 +65,9 @@ public class KnowledgeAbstractionService {
     private static final String RESULTING_VALUE = NS + "hasResultingValue";
     private static final String CONNECT_ASSERTION_ALIGNMENT = NS + "ConnectAssertionAlignment";
     private static final String CONNECTS = NS + "connects";
+    private static final String STORAGE_DEMAND = NS + "hasStorageDemand";
+    private static final String CAPACITY = NS + "hasCapacity";
+    private static final String CAPACITY_MAX = NS + "hasCapacityMax";
 
     private static final List<Role> FUNCTION_ROLES = List.of(
             new Role("canBePerformedBy", CAN_PERFORM),
@@ -162,6 +167,11 @@ public class KnowledgeAbstractionService {
         }
         participants.add(function);
         for (Resource participant : participants) {
+            for (String property : List.of(STORAGE_DEMAND, CAPACITY, CAPACITY_MAX)) {
+                model.listStatements(participant, model.createProperty(property), (RDFNode) null)
+                        .filterKeep(statement -> statement.getObject().isLiteral())
+                        .forEachRemaining(statements::add);
+            }
             TypeRef type = selectMostSpecificType(model, participant, UNIVERSAL_TYPES);
             if (type != null) {
                 statements.add(model.createStatement(participant, RDF.type, model.createResource(type.uri())));
@@ -441,7 +451,9 @@ public class KnowledgeAbstractionService {
 
     private List<StateCondition> positiveEffects(List<GroundAlignment> alignments, Map<Resource, String> variables) {
         return alignments.stream().flatMap(alignment -> {
-                    if (!alignment.resultingValues().isEmpty()) return conditions(alignment, alignment.resultingValues(), variables).stream();
+                    if (!alignment.resultingValues().isEmpty()) return conditions(alignment,
+                            alignment.resultingValues().stream().filter(value -> !alignment.initialValues().contains(value))
+                                    .toList(), variables).stream();
                     if (alignment.role().equals("assertsAlignment") && isScalar(alignment))
                         return conditions(alignment, alignment.values(), variables).stream();
                     return java.util.stream.Stream.empty();
@@ -450,7 +462,9 @@ public class KnowledgeAbstractionService {
 
     private List<StateCondition> negativeEffects(List<GroundAlignment> alignments, Map<Resource, String> variables) {
         return alignments.stream().flatMap(alignment -> {
-                    if (!alignment.initialValues().isEmpty()) return conditions(alignment, alignment.initialValues(), variables).stream();
+                    if (!alignment.initialValues().isEmpty()) return conditions(alignment,
+                            alignment.initialValues().stream().filter(value -> !alignment.resultingValues().contains(value))
+                                    .toList(), variables).stream();
                     if (alignment.role().equals("negatesAlignment") && isScalar(alignment))
                         return conditions(alignment, alignment.values(), variables).stream();
                     return java.util.stream.Stream.empty();
@@ -569,6 +583,25 @@ public class KnowledgeAbstractionService {
             List<StateCondition> preconditions, List<StateCondition> positiveEffects,
             List<StateCondition> negativeEffects, String canonical) { }
 
+    private List<NumericConstraint> numericConstraints(Grounding grounding) {
+        if (!(NS + "StoreGraspable").equals(grounding.functionType().uri())) return List.of();
+        return grounding.constraints().stream()
+                .filter(constraint -> (NS + "RegionChangeAlignment").equals(constraint.alignmentTypeUri()))
+                .flatMap(constraint -> constraint.initialValues().stream())
+                .filter(variable -> grounding.parameters().stream().anyMatch(parameter ->
+                        parameter.variable().equals(variable)
+                                && (NS + "NumericCapacityRegion").equals(parameter.typeUri())))
+                .flatMap(empty -> grounding.parameters().stream()
+                        .filter(parameter -> parameter.roles().contains("hasTarget"))
+                        .flatMap(target -> {
+                            NumericProperty demand = new NumericProperty(target.variable(), STORAGE_DEMAND);
+                            return java.util.stream.Stream.of(
+                                    new NumericConstraint(demand, ">", null, 0),
+                                    new NumericConstraint(demand, "<=", new NumericProperty(empty, CAPACITY_MAX), null));
+                        }))
+                .distinct().toList();
+    }
+
     private final class Aggregate {
         private final Grounding grounding;
         private final List<Resource> functions = new ArrayList<>();
@@ -584,7 +617,8 @@ public class KnowledgeAbstractionService {
         private ActionSchema toSchema() {
             return new ActionSchema(grounding.functionType().name(), grounding.functionType().uri(),
                     signatureId(grounding.canonical()), functions.size(), grounding.parameters(),
-                    grounding.constraints(), grounding.preconditions(), grounding.positiveEffects(), grounding.negativeEffects());
+                    grounding.constraints(), grounding.preconditions(), grounding.positiveEffects(),
+                    grounding.negativeEffects(), numericConstraints(grounding));
         }
     }
 }

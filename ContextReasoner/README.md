@@ -105,6 +105,31 @@ candidate placement destinations consumed by `PlaceGraspable`; a directed
 `NavigationLocation -> ReachabilityDisposition -> connects -> ManipulationLocation`
 edge makes such a destination available.
 
+### Numeric storage
+
+`StoreGraspable` grounds a reachable container through a navigation location's
+`ReachabilityDisposition`. Give the container a Pose and a Containment quality.
+The Containment quality links to two `NumericCapacityRegion` individuals through
+`hasEmptyCapacityRegion` and `hasFullCapacityRegion`. Both have the same
+`hasCapacityMax`. Their `hasCapacity` values are the maximum and zero,
+respectively. The factual Containment region is described separately by
+`dul:hasRegion`. Give each candidate object a numeric `hasStorageDemand` in the
+same units as capacity.
+
+Store candidates require a positive demand at most the maximum, a grasp binding,
+the robot's navigation pose, and the empty capacity region. The object Pose
+transition starts at the region required by the grasp binding and ends at the
+container Pose region. The schema releases the grasp, binds the object Pose
+to the container Pose, and changes capacity
+from empty to full. This is the paper's empty-to-full model. It treats each
+successful Store as filling the container regardless of the object's demand.
+The abstraction endpoint exposes the static demand comparisons in
+`numericConstraints` and the dynamic capacity guard and transition in
+`alignmentConstraints`. Grounding details include the demand and capacity literals.
+
+The bundled capacity-1 scenario excludes the drill from Store because its demand
+is 2. The capacity-2 scenario includes it. Both support Pick and Place for the drill.
+
 ## From knowledge to action schemas
 
 The abstraction pipeline is:

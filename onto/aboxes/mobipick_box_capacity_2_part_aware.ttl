@@ -13,16 +13,21 @@ ex:agent a mc:EmbodiedAgent ;
 
 ex:mobipick_box_capacity_2 a owl:Ontology ;
     exp:goalDestination ex:place3 ;
-    rdfs:comment "Reproducible initial ABox aligned to revised connects vocabulary and Java embodiment parthood. Placement access and capacity numeric metadata remain experimental assumptions; not verified against executable Jena rules." ;
+    rdfs:comment "MobiPick scenario with a reachable box and a capacity of 2 storage units." ;
     owl:imports <http://pst.istc.cnr.it/ontologies/2026/metacognition> .
 
-ex:box1_capacity_region a exp:DiscreteCapacityRegion ;
-    exp:availableUnits "2"^^xsd:nonNegativeInteger .
+ex:box1_capacity_region a mc:NumericCapacityRegion ;
+    mc:hasCapacity 2.0 ; mc:hasCapacityMin 0.0 ; mc:hasCapacityMax 2.0 .
 
-ex:box1_containment a mc:ContainmentCapability ;
+ex:box1_full_region a mc:NumericCapacityRegion ;
+    mc:hasCapacity 0.0 ; mc:hasCapacityMin 0.0 ; mc:hasCapacityMax 2.0 .
+
+ex:box1_containment a mc:Containment ;
+    mc:hasEmptyCapacityRegion ex:box1_capacity_region ;
+    mc:hasFullCapacityRegion ex:box1_full_region ;
     dul:hasRegion ex:box1_capacity_region .
 
-ex:box1_movable a mc:MovableDisposition .
+ex:box1_movable a mc:ObjectDisposition .
 
 ex:box1_orientation a mc:Orientation ;
     dul:hasRegion ex:orientation_region_default .
@@ -31,14 +36,14 @@ ex:box1_pose a mc:Pose ;
     dul:hasRegion ex:region_place2 .
 
 ex:drill1 a mc:InteractingObject ;
+    mc:hasStorageDemand 2.0 ;
     exp:goalLocation ex:place3 ;
     exp:initiallyAt ex:place2 ;
-    exp:notStorableIn ex:box1 ;
     dul:hasQuality ex:drill1_movable,
         ex:drill1_orientation,
         ex:drill1_pose .
 
-ex:drill1_movable a mc:MovableDisposition .
+ex:drill1_movable a mc:ObjectDisposition .
 
 ex:drill1_orientation a mc:Orientation ;
     dul:hasRegion ex:orientation_region_default .
@@ -201,13 +206,14 @@ ex:region_nav3 a mc:SymbolicSpatialRegion ;
     mc:hasSymbol "nav3" .
 
 ex:relay1 a mc:InteractingObject ;
+    mc:hasStorageDemand 1.0 ;
     exp:goalLocation ex:place3 ;
     exp:initiallyAt ex:place1 ;
     dul:hasQuality ex:relay1_movable,
         ex:relay1_orientation,
         ex:relay1_pose .
 
-ex:relay1_movable a mc:MovableDisposition .
+ex:relay1_movable a mc:ObjectDisposition .
 
 ex:relay1_orientation a mc:Orientation ;
     dul:hasRegion ex:orientation_region_default .
@@ -221,13 +227,14 @@ ex:robot a mc:RobotEmbodiment ;
         ex:mobipick_base .
 
 ex:screwdriver1 a mc:InteractingObject ;
+    mc:hasStorageDemand 1.0 ;
     exp:goalLocation ex:place3 ;
     exp:initiallyAt ex:place1 ;
     dul:hasQuality ex:screwdriver1_movable,
         ex:screwdriver1_orientation,
         ex:screwdriver1_pose .
 
-ex:screwdriver1_movable a mc:MovableDisposition .
+ex:screwdriver1_movable a mc:ObjectDisposition .
 
 ex:screwdriver1_orientation a mc:Orientation ;
     dul:hasRegion ex:orientation_region_default .
@@ -235,7 +242,7 @@ ex:screwdriver1_orientation a mc:Orientation ;
 ex:screwdriver1_pose a mc:Pose ;
     dul:hasRegion ex:region_place1 .
 
-ex:table1 a mc:StaticObject ;
+ex:table1 a mc:EnvironmentObject ;
     dul:hasQuality ex:table1_orientation,
         ex:table1_pose .
 
@@ -245,7 +252,7 @@ ex:table1_orientation a mc:Orientation ;
 ex:table1_pose a mc:Pose ;
     dul:hasRegion ex:region_place1 .
 
-ex:table2 a mc:StaticObject ;
+ex:table2 a mc:EnvironmentObject ;
     dul:hasQuality ex:table2_orientation,
         ex:table2_pose .
 
@@ -255,7 +262,7 @@ ex:table2_orientation a mc:Orientation ;
 ex:table2_pose a mc:Pose ;
     dul:hasRegion ex:region_place2 .
 
-ex:table3 a mc:StaticObject ;
+ex:table3 a mc:EnvironmentObject ;
     dul:hasQuality ex:table3_orientation,
         ex:table3_pose .
 
@@ -265,7 +272,7 @@ ex:table3_orientation a mc:Orientation ;
 ex:table3_pose a mc:Pose ;
     dul:hasRegion ex:region_place3 .
 
-ex:box1 a mc:InstrumentalObject ;
+ex:box1 a mc:InteractingObject ;
     exp:initiallyAt ex:place2 ;
     exp:maximumCapacityUnits "2"^^xsd:nonNegativeInteger ;
     dul:hasQuality ex:box1_containment,

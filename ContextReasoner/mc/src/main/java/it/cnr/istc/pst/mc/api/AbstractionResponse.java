@@ -16,7 +16,17 @@ public record AbstractionResponse(List<ActionSchema> schemas) {
             List<AlignmentConstraint> alignmentConstraints,
             List<StateCondition> preconditions,
             List<StateCondition> positiveEffects,
-            List<StateCondition> negativeEffects) {
+            List<StateCondition> negativeEffects,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<NumericConstraint> numericConstraints) {
+    }
+
+    /** A comparison between numeric RDF properties, or between a property and a constant. */
+    public record NumericConstraint(NumericProperty left, String operator,
+            @JsonInclude(JsonInclude.Include.NON_NULL) NumericProperty right,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Integer constant) {
+    }
+
+    public record NumericProperty(String variable, String propertyUri) {
     }
 
     public record Parameter(

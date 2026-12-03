@@ -11,7 +11,7 @@ The project is intended for researchers and developers who want to:
 - describe robot embodiments, capabilities, qualities, and environmental state;
 - materialize contextual Function instances such as `MoveTo` from the current ABox;
 - inspect raw and inferred knowledge with SPARQL;
-- graphically edit the asserted scenario ABox and explicitly refresh inference;
+- browse the asserted scenario ABox and explicitly refresh inference;
 - discover and load distributable Turtle ABoxes from `onto/aboxes`;
 - abstract grounded Functions into deterministic, typed action schemas;
 - inspect the Function and Belief Alignment subgraphs supporting each schema; and
@@ -195,9 +195,9 @@ The main responsibilities are:
   subject set. ABox mutations mark inference as stale until explicitly refreshed.
 - `MetacognitionRestController` is a thin HTTP layer returning explicit DTO records,
   never raw Jena objects.
-- The SPARQL and abstraction pages are read-only. The dedicated ABox editor performs
-  controlled asserted-ABox changes; it cannot directly edit inferred triples or
-  ontology axioms.
+- The web interface loads scenarios, runs SPARQL SELECT queries, and inspects
+  schemas and asserted entities. Controlled edits to asserted triples are
+  available through the REST API.
 
 ## Technology
 
@@ -306,26 +306,19 @@ ensure those paths are available when starting the packaged application.
 
 After starting the application:
 
-- <http://localhost:8080/> or `/sparql_gui.html` opens the SPARQL console. Queries
-  target inferred knowledge by default; select the raw option to query only asserted
-  knowledge.
-- `/abstraction_inspection.html` opens the knowledge-inspection view. The left side
-  lists detected schemas and expandable JSON. Selecting a schema shows its grounded
-  Function individuals, concise signatures, related triples, and an interactive
-  directed SVG graph. Nodes can be dragged to improve readability; edges point from
-  RDF subject to object.
-- `/knowledge_editor.html` opens the asserted-knowledge ABox editor. It visualizes
-  the scenario as two linked draggable directed graphs. The overview contains only
-  asserted physical entities (locations, environmental objects, robot/embodiment,
-  and robot parts). Selecting one expands a bounded local ABox subgraph beneath it,
-  including its asserted qualities, regions, and literal values. Select a detail
-  edge to inspect, update, or remove its exact triple, or use the form to add one.
-  Changes do not silently rerun rules:
-  the page reports stale inference and provides a separate **Refresh inference**
-  action. To keep the diagram readable, coordinate and label-value edges are hidden
-  and anonymous RDF resources are shown with labels derived from their asserted
-  label or a concise asserted type. Their real blank-node identifiers remain available
-  in the selected-triple form for exact editing.
+- **SPARQL console** at `/sparql_gui.html`. Use a scenario's **Load** button to
+  replace the active ABox and refresh inference. Each bundled scenario card
+  describes its objects and expected results. SELECT queries use inferred
+  knowledge by default. Choose raw mode to query the ontology and assertions.
+- **Knowledge inspection** at `/abstraction_inspection.html`. Select a schema to
+  see its preconditions, effects, numeric constraints, and matching actions.
+  Expand an action for its directed graph and RDF or JSON details. **Schema JSON**
+  exposes the full signature. Refresh this page after changing scenarios.
+- **ABox Browser** at `/knowledge_editor.html`. Browse asserted entities using the
+  picker or overview graph on the left. The right panel shows the selected
+  entity's assertions and local graph, including qualities and regions. Select a
+  graph edge or assertion to read its RDF terms. This tab is read-only for asserted
+  triples and offers a separate **Refresh inference** button.
 
 The inspection interface intentionally shows planning-relevant subgraphs and the
 most specific useful types instead of serializing the complete inferred closure.
@@ -522,6 +515,29 @@ added, and inference is refreshed. Unknown or malformed scenarios return HTTP 40
 and are never partially loaded. The Java-built example remains available using
 scenario ID `programmatic-uc1`.
 
+#### Bundled test scenarios
+
+The three Turtle fixtures in [onto/aboxes](../onto/aboxes/) share one MobiPick
+robot with four physical parts, three tables, four navigation locations, three
+placement sites, and three graspable objects (drill, relay, and screwdriver).
+The base and gripper are linked to their reference roles through `dul:hasRole`.
+Navigation locations carry reachability dispositions whose `mc:connects` links
+lead to other navigation locations, graspable objects, or placement sites.
+Pose qualities link to symbolic regions that provide the values for guards and
+effects. The two capacity scenarios add a reachable box typed as
+`mc:InteractingObject`, with a numeric containment profile.
+
+| Scenario ID | Expected reasoning after load |
+| --- | --- |
+| `programmatic-uc1` | Java-built example with four tables, five navigation locations, one placement site, and a milk box. Expect MoveTo candidates and Pick and Place for the milk box. |
+| `mobipick_baseline_part_aware` | MoveTo for the 12 directed navigation links, Pick for reachable objects, and Place for reachable sites. No Store candidates. |
+| `mobipick_box_capacity_1_part_aware` | MoveTo, Pick, and Place, plus one Store schema with two groundings (relay and screwdriver). Their demand is 1. The drill's demand is 2, so it remains a Pick and Place candidate only. |
+| `mobipick_box_capacity_2_part_aware` | MoveTo, Pick, and Place, plus one Store schema with three groundings (relay, screwdriver, and drill). Each fits individually. |
+
+Store groundings are alternatives. Each requires an empty container and
+describes a transition to full. Loading or inferring the scenario leaves the
+asserted poses, grasp state, and capacity intact.
+
 ### Add an asserted triple
 
 Use a subject identifier obtained from `GET /knowledge/abox`, or a new non-vocabulary
@@ -700,6 +716,12 @@ the same inferred model and sorted independently of Jena iteration order. Exampl
 Schemas are grouped by typed relational and alignment structure, not Function type
 alone. `signatureId` is deterministic and is the key used by the grounding endpoint.
 
+Read `alignmentConstraints` for relational conditions and effects. The
+`association` distinguishes required, added, and removed alignments. The
+`preconditions`, `positiveEffects`, and `negativeEffects` arrays summarize
+scalar state conditions. For Store, `numericConstraints` exposes the demand
+comparisons using schema variables and numeric RDF property URIs.
+
 ### Inspect the groundings of one schema
 
 Use a signature returned by `/abstraction`:
@@ -719,10 +741,10 @@ Example response shape:
       "kind": "blankNode",
       "triples": [
         {
-          "subject": "MoveTo",
+          "subject": "_:ruleGeneratedFunction",
           "predicate": "hasTarget",
           "predicateUri": "http://pst.istc.cnr.it/ontologies/2019/01/soho#hasTarget",
-          "object": "RobotEmbodiment",
+          "object": "_:robotEmbodiment",
           "objectKind": "blankNode"
         }
       ]
@@ -753,20 +775,40 @@ standard error response.
 
 ### Typical external-client workflow
 
-1. Optionally reset the bundled example with `POST /knowledge/abox/reset`.
-2. Read `GET /knowledge/abox` and retain exact RDF terms, especially blank-node
-   identifiers and literal datatype/language fields.
-3. Submit one or more add, replace, or remove requests. Each response should report
-   `inferenceDirty: true`.
-4. Call `POST /reasoning/refresh` once after the edit batch.
-5. Call `GET /abstraction` and select schemas by `signatureId`.
-6. Call `/abstraction/{signatureId}/groundings` when the contributing inferred
-   Function individuals or triples are needed.
-7. Use `/sparql/select` for additional raw or inferred read-only queries.
+1. List scenarios with `GET /knowledge/scenarios` and load one with
+   `POST /knowledge/scenarios/{scenarioId}/load`. Loading refreshes inference.
+2. Read `GET /knowledge/abox` for the asserted scenario triples and display
+   labels, or use `POST /sparql/select` to query entities by type and relation.
+3. Read `GET /abstraction` for inferred schemas and their grounding counts.
+   Then request `GET /abstraction/{signatureId}/groundings` for the matching
+   Function individuals and their planning-relevant triples.
+4. If you edit asserted triples through the REST API, call
+   `POST /reasoning/refresh` before reading schemas again.
 
-The browser tools implement this same flow: the ABox editor mutates assertions and
-marks inference stale; the refresh button rebinds reasoning; the inspection page
-reads resulting schemas and groundings.
+### Find known and inferred entities
+
+`GET /knowledge/abox` backs the ABox Browser. Its `triples`, `resourceLabels`,
+and `inferenceDirty` fields describe the active asserted scenario. For a typed
+entity list, use this query after loading a scenario. Here `raw: true` selects
+explicit `InteractingObject` assertions, including the box in the capacity ABoxes.
+
+```bash
+curl -s -X POST "$BASE/sparql/select" \
+  -H 'Content-Type: application/json' \
+  --data-binary @- <<'JSON'
+{
+  "raw": true,
+  "sparql": "PREFIX mc: <http://pst.istc.cnr.it/ontologies/2026/metacognition#> PREFIX soho: <http://pst.istc.cnr.it/ontologies/2019/01/soho#> SELECT DISTINCT ?entity ?label WHERE { ?entity a mc:InteractingObject . OPTIONAL { ?entity soho:hasLabel ?label } } ORDER BY ?entity"
+}
+JSON
+```
+
+Set `raw` to `false` to include reasoner deductions. To find the object targeted
+by each inferred Store Function, use `raw: false` with
+`SELECT ?action ?entity WHERE { ?action a mc:StoreGraspable ; soho:hasTarget ?entity }`
+and the same PREFIX declarations. SPARQL returns grounded individuals. The
+abstraction API groups those individuals into schemas and preserves access to
+each one through its grounding endpoint.
 
 ### Minimal JavaScript integration
 
@@ -825,10 +867,10 @@ their conclusions may create contextual Function and Belief Alignment resources.
 resources may use `makeTemp`, because the abstraction groups them structurally.
 This is the single production-rule source loaded by `RuleReasoner`, through the
 `mc.rules-path` setting and the `src/main/resources/onto` link. In particular,
-The `rule-pickgraspable` and `rule-placegraspable` rules are defined there; Java
-scenario-loading code only asserts their ABox premises and never creates inferred
-Function individuals. Application startup fails if the configured rule file is
-missing or empty.
+The `rule-moveto`, `rule-pickgraspable`, `rule-placegraspable`, and
+`rule-storegraspable` rules are defined there. Scenario loaders supply the
+assertions and Jena generates the Function individuals. Application startup fails
+if the configured rule file is missing or empty.
 
 A change alignment should connect all identities needed by the schema rather than rely
 on Java-side intuition. For `RegionChangeAlignment`, provide:
@@ -860,7 +902,7 @@ the API records instead.
 
 Update `abstraction_inspection.html` when a new semantic construct needs a concise
 visual representation. Keep that page read-only and derive its content from the
-API. Use `knowledge_editor.html` only for controlled scenario ABox editing.
+API. Use `knowledge_editor.html` to inspect the asserted scenario.
 
 At minimum, add tests for:
 
@@ -881,7 +923,7 @@ changes together.
 - The model is in-memory; persistence and a general external ABox ingestion API are
   not currently provided.
 - The public SPARQL endpoint is intentionally read-only and accepts only `SELECT`;
-  state changes use the dedicated ABox editor endpoints.
+  asserted triple changes use the dedicated ABox REST endpoints.
 - The abstraction supports the planning-relevant Function and Belief Alignment relations
   implemented by the current ontology. New semantic patterns should be added
   explicitly rather than inferred heuristically.

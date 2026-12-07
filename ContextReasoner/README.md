@@ -271,6 +271,16 @@ Important Java files include:
 
 ## Build and run
 
+The manuscript source is `mc/src/main/resources/latex/main.tex`. To reproduce
+its cognition experiment from the Maven module, run
+`./mvnw -Dtest=CognitionEvaluationTests test`. The output is
+`target/cognition-evaluation.csv`. The test also lists the locally declared
+MC classes by theme and the object and datatype properties in
+`target/cognition-ontology-inventory.csv`. The evaluation includes the three bundled ABoxes,
+two capability ablations, and four cargo-scaling variants. Counts distinguish
+input, asserted, and inferred RDF triples from Function, task, and goal
+groundings and exported schemas.
+
 Requirements:
 
 - JDK 17 or newer;

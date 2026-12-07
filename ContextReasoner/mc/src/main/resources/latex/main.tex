@@ -1,0 +1,3036 @@
+\documentclass{article}
+
+
+\usepackage{arxiv}
+
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{lipsum}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\graphicspath{ {./img/} }
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc}
+\tikzset{
+  kg fact/.style={draw=blue!60!black,fill=blue!5,rounded corners=2pt,
+    inner sep=4pt,font=\small,align=center},
+  kg inferred/.style={draw=teal!65!black,fill=teal!7,rounded corners=2pt,
+    inner sep=4pt,font=\small,align=center},
+  kg edge/.style={-{Latex[length=2mm]},thin,draw=black!70},
+  kg label/.style={font=\scriptsize,fill=white,inner sep=1pt,align=center},
+  kg heading/.style={font=\small\bfseries,anchor=west},
+}
+\usepackage{xcolor}
+\usepackage{amssymb,listings}
+\usepackage{array}
+
+\title{Metacognition for Problem-Aware Hybrid Planning}
+
+
+\author{
+ Alessandro Umbrico, Andrea Orlandini \\
+  CNR - Institute of Cognitive Sciences and Technologies\\
+  \texttt{alessandro.umbrico@cnr.it} \\
+  %% examples of more authors
+   \And
+ Sebastian Stock, Oscar Lima, Marc Vinci \\
+  DFKI\\
+  \texttt{sebastian.stck@dfki.de}
+  %%%% ADDD THERS
+ % \And
+ %Yuchen Lu \\
+ % School of Coumputing and Information\\
+  %University of Pittsburgh\\
+  %Pittsburgh, PA 15213 \\
+  %\texttt{yul217@pitt.edu} \\
+  %% \AND
+  %% Coauthor \\
+  %% Affiliation \\
+  %% Address \\
+  %% \texttt{email} \\
+  %% \And
+  %% Coauthor \\
+  %% Affiliation \\
+  %% Address \\
+  %% \texttt{email} \\
+  %% \And
+  %% Coauthor \\
+  %% Affiliation \\
+  %% Address \\
+  %% \texttt{email} \\
+}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+We present an ontology-based grounding and abstraction pipeline for
+problem-aware robot planning. Production rules use an asserted knowledge
+graph to infer candidate Functions, tasks, and goals. Belief alignments
+describe required conditions and prospective effects while leaving the
+asserted state intact. The abstraction groups Function groundings by typed
+relational signatures and exposes task alternatives together with their
+planning requirements.
+
+We evaluate the implemented pipeline on nine configurations of a mobile
+manipulation scenario, varying container capacity, embodiment capability
+assertions, and cargo count. With 4 to 36 interacting objects in the
+capacity-2 series, Function groundings increase from 29 to 189 while the
+primitive vocabulary remains at four schemas. We describe how the exported
+knowledge can support compilation to action models, timeline models, and
+behavior trees. The results characterize ontology-driven inference and
+abstraction. Planner execution and closed-loop control remain separate
+evaluation stages.
+\end{abstract}
+
+
+% keywords can be removed
+\keywords{Automated Planning and Scheduling \and Ontology \and Knowledge Representation and Reasoning \and Cognitive Architectures \and Plan-based Control}
+
+
+\section{Introduction}
+\label{sec:intro}
+%
+The increasing reliability and availability of robot hardware, coupled with accessible methods for object detection and manipulation, are enabling a modern generation of AI-driven robotic agents in real-world scenarios ranging from manufacturing to healthcare applications. % in both domestic and public environments.
+%
+However, seamless planning and acting in dynamic environments require sophisticated robotic capabilities, such as perception, learning and knowledge representation. Interactions with humans, in particular, call for advanced decision-making skills that take into account human mental states~\cite{lemaignan2017}, affective and cognitive states~\cite{lindsay2024}, or social rules~\cite{awaad2015role}. A tighter integration of AI and Robotics could guide a paradigm shift in robot control, increasing robustness, flexibility, and social awareness of robots~\cite{rajansaffio17}. 
+%
+Automated Planning provides methods to achieve flexible goal-oriented behavior, enabling robots to act autonomously~\cite{ghallab2014}. Although effective, AI planning struggles to find a way in common industrial settings due to challenges such as ease of use and the demands of modeling non-trivial, real-world dynamics, as well as the overhead of maintaining planning models. 
+%
+Several initiatives have been undertaken to design {\em interfaces} that foster plan-based robotics~\cite{rosplan}. %Isn't rosplan an initiative? Why is it the citation for the claim "several initiatives"?
+%
+%
+The Unified Planning (UP) library\footnote{\url{https://github.com/aiplan4eu/unified-planning}}
+%, developed within the AIPlan4EU initiative, 
+provides open-source and platform-independent functionalities that support the transparent use of different planning engines~\cite{upf2025}. 
+%
+Specific bridging frameworks~\cite{sadanadam2023,plansys2} have integrated UP planning skills with robotics to realize autonomous goal-oriented behaviors. However, UP and bridging frameworks still require significant planning expertise.
+
+It is in this context that we propose an epistemic control architecture that integrates a heterogeneous portfolio of planning frameworks and supports the contextual adjustment of decision-making skills. %Specifically, we propose an epistemic control architecture combining ontology-based reasoning and planning.
+%
+The architecture uses an ontology-based context reasoner to characterize
+the decision problem and expose requirements to planning integrations
+such as UP. Metacognition relates those requirements to the planning
+formalisms available to the agent.
+
+
+This work introduces a metacognition-based cognitive architecture for
+problem-aware plan-based control. The approach integrates semantic
+representation and reasoning with heterogeneous planning frameworks to
+dynamically characterize planning problems, select suitable decision-making
+skills, and synthesize contextual planning models.
+%
+A key contribution is the introduction of a semantic
+grounding--abstraction process bridging ontological knowledge and operational
+planning models. The ontology provides the intensional characterization of
+robot functions and their planning-relevant semantics, while production rules
+interpret the current ABox to materialize candidate Function individuals
+and prospective state changes described by alignments. The grounded knowledge is
+abstracted by identifying recurrent typed relational signatures and
+generalizing their associated state conditions into contextual action schemas.
+%
+This process avoids a direct compilation of the complete ontological model
+and supports a \emph{minimality principle}: use contextual evidence to limit
+the behavioral vocabulary and identify sufficient representational features.
+The minimum reported by the prototype is computed over candidate task
+decompositions, with global feasibility left to planning.
+
+More specifically, the paper provides the following contributions:
+%
+\begin{itemize}
+    \item a semantic characterization of robot functions that explicitly
+    relates capabilities, involved objects, individual qualities, and
+    value-dependent preconditions and effects;
+
+    \item a rule-based inference mechanism that grounds such intensional
+    semantics in the current knowledge graph, materializing candidate Function
+    instances and their possible state changes without modifying the factual
+    representation of the current state;
+
+    \item a knowledge-graph abstraction method that aggregates grounded
+    function instances, identifies their typed relational signatures, and
+    generalizes associated alignment patterns into contextual action schemas;
+
+    \item a metacognitive approach that exploits the resulting contextual
+    knowledge to characterize the requirements of a planning problem and
+    select an adequate planning formalism according to the proposed
+    minimality principle.
+\end{itemize}
+%
+The approach is illustrated and assessed in a mobile manipulation scenario
+in which changes in the robot environment affect the available functions,
+the exported action and task schemas, and the planning requirements of
+available decompositions.
+
+
+
+
+
+%
+%
+%
+\section{Bridging Cognition with Planning}
+\label{sec:context}
+%
+The integration of semantic technologies with robot controllers has been widely studied in the literature~\cite{alarcos2019}. %Some works have focused on providing robots with knowledge about objects to enhance manipulation skills and reason about the possible use of such objects in complex tasks~\cite{bessler2018}.
+%
+Researchers have primarily focused on reasoning about the agents' skills and capabilities~\cite{skillman2020} to improve goal selection and planning in terms of flexibility. Other approaches have integrated semantic reasoning to improve social awareness of planned robot actions~\cite{awaad2015role}. 
+%
+Little attention has been given to the design of epistemic models that correlate operational needs and agents' skills with the reasoning capabilities of planners. This is crucial to epistemically assess the {\em expected qualities} of decision-making processes (based on different planning formalisms) and to correlate them with operational needs.
+%
+Planning formalisms lead to plans and robot behaviors with different qualities depending on their ability to deal with uncertainty, time, hierarchies, and contingencies. The choice of the planning formalism to use and the correct modeling of all the relevant features is not trivial and requires a significant amount of expertise.
+%
+A sort of {\em introspective reasoning} would help select the planning formalism that best fits the complexity of an interacting scenario, and partially automate the modeling of the corresponding planning problem. 
+%
+%
+Reasoning about the features of robot-interacting scenarios would help select the formalism that best captures the complexity of the underlying planning problems. Furthermore, such reasoning skills would partially automate the modeling of planning problems, reducing errors and improving accessibility and {\em ease of use} of planning.
+
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.8\linewidth]{img/archi3.png}
+    \caption{Designed Cognitive Architecture}
+    \label{fig:archi}
+\end{figure}
+
+
+
+We propose a semantic architecture for choosing and configuring planning
+formalisms in context. Figure~\ref{fig:archi} shows the conceptual
+architecture for plan-based control.
+%
+The architecture relates contextual decision requirements to planning
+formalisms, including action-based and timeline-based
+approaches~\cite{cialdea2016planning,saborio2020}. The implemented context
+reasoner produces planning inputs. Adapters would compile those inputs,
+select a compatible solver, and dispatch validated plans.
+
+The \emph{Cognitive Component} represents objects, skills, and procedural
+knowledge. Belief alignments make conditions and prospective effects
+explicit for planning.
+%
+The key novelty is the introduction of a {\em Meta-Cognition Component}~\cite{ganapini2023} allowing an agent to ``introspectively'' analyze its skills, correlate them with the needs emerging from the detected situations, and set planning goals.
+%
+The design assigns planner orchestration and closed-loop control to the
+\emph{Decisional Autonomy Component}, with robot operations dispatched
+through an adapter such as the Embedded System Bridge
+(ESB)~\cite{sadanadam2023}.
+
+
+The three components consequently operate at different levels of abstraction.
+The Acting Component deals with the physical realization of perception and
+actions; the Decisional Autonomy Component provides computational
+problem-solving skills; and the Cognitive Component maintains the semantic
+representation necessary to interpret both the operational context and the
+capabilities of such skills.
+%
+Meta-cognition connects these levels by reasoning about the relationship
+between \emph{knowledge about the problem} and \emph{knowledge about
+problem-solving capabilities}. This separation allows the architecture to
+change the way a problem is represented and solved without changing the
+semantic interpretation of the underlying robot scenario.
+
+
+
+
+\subsection{Cognition-based Planning and Execution}
+\label{sec:cognition-execution}
+%
+The architecture of Figure~\ref{fig:archi} describes a closed-loop
+cognitive process in which semantic knowledge mediates the interaction
+between perception, deliberation, and action execution.
+%
+The \emph{Cognitive Component} maintains an explicit representation of the
+agent, its embodiment, the environment, and the procedural knowledge
+available to achieve its goals. Such knowledge is encoded through an
+ontology-based knowledge graph whose intensional semantics defines the
+theoretical operational boundaries of the agent. At runtime, perception and
+execution feedback progressively instantiate and update this representation,
+providing a contextual description of the current state.
+
+The \emph{Decisional Autonomy Component} encapsulates the reasoning and
+planning skills available to the agent. Rather than assuming a single
+planning formalism, the component integrates heterogeneous problem-solving
+approaches characterized by different representational and computational
+capabilities. Candidate integrations include the Unified Planning framework
+and timeline-based planning and execution. The current evaluation exercises
+the context reasoner and its exports.
+%
+The \emph{Acting Component} provides the connection with the physical or
+simulated robotic platform. It supplies perceptual information used to update
+the knowledge graph and grounds the actions produced by the decisional
+component into executable robot operations. Execution outcomes are in turn
+fed back to the cognitive layer, closing the interaction loop.
+
+Central to this organization is the \emph{Goal-Oriented Meta-Cognition}
+process shown in Figure~\ref{fig:archi}. Metacognition operates at the
+interface between semantic knowledge and decisional autonomy and explicitly
+reasons about the relationship between the characteristics of the current
+problem and the reasoning capabilities available to the agent.
+%
+In this sense, metacognition does not directly solve the operational planning
+problem. Rather, it reasons about \emph{how} such a problem should be
+represented and solved. It interprets the contextual knowledge associated
+with the current goal, identifies the relevant behavioral and
+representational requirements, and selects a suitable decision-making skill.
+The selected skill is subsequently configured with a planning model
+synthesized from the contextual knowledge graph.
+%
+The resulting online control process can be organized into a sequence of
+interacting cognitive phases, as illustrated in
+Figure~\ref{fig:archi-runtime}. 
+
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.8\linewidth]{archi-runtime.png}
+    \caption{Runtime interaction of cognitive components.}
+    \label{fig:archi-runtime}
+\end{figure}
+
+
+The process is triggered by a goal and continuously informed by the current state of the agent and environment. These phases participate in a closed-loop process and can be reactivated whenever perception or execution changes the knowledge relevant to the current problem.
+%
+%\paragraph{Contextual knowledge update.}
+%
+Perceptual information and execution feedback are first integrated into the
+knowledge graph. This phase updates the factual ABox by representing the
+objects currently perceived in the environment, their qualities and
+relations, the state of the robot embodiment, and the capabilities that are
+currently available. The knowledge graph therefore provides a semantic
+interpretation of the state rather than a planning-specific encoding of it.
+%
+%\paragraph{Semantic inference and behavioral grounding.}
+%
+The updated graph is processed by the Jena reasoner, using RDFS entailment
+and contextual production rules. RDFS supplies typing and hierarchy
+information, while the rules establish individual-level dependencies.
+OWL DL restrictions specify the intended model. Full DL classification
+is outside the reported implementation.
+%
+%As detailed in Section~\ref{sec:ontology-metacognition}, 
+This process
+materializes contextual meta-knowledge concerning candidate functions,
+the objects participating in
+their execution, and the possible state changes represented through
+\texttt{BeliefAlignment} individuals.
+%
+The result is therefore a contextual characterization of the agent's
+currently available behavioral space.
+
+%\paragraph{Goal-oriented contextualization.}
+%
+The inferred behavioral knowledge is interpreted with respect to the current
+\texttt{ProductionGoal}. Functions, tasks, environmental entities, and constraints
+relevant to its achievement determine the structure of the planning problem
+that must be solved.
+%
+This phase is important because the complete theoretical knowledge of the
+agent is generally broader than the knowledge required by a particular goal.
+Metacognitive reasoning consequently operates on a contextualized
+representation of the problem rather than on the complete ontology.
+%
+%\paragraph{Problem characterization and metacognitive reasoning.}
+%
+The contextual procedural knowledge is analyzed to identify the reasoning
+requirements induced by the problem. Such requirements depend on the
+semantics of the functions and tasks that are relevant to the goal.
+%
+For example, a problem involving only sequential actions and propositional
+state changes may be represented through classical planning, whereas the
+presence of quantitative capacities, temporal constraints, hierarchical
+decompositions, uncertainty, or other richer features can require more
+expressive reasoning capabilities.
+%
+Metacognition associates these problem features with the declarative
+description of the available decision-making skills and determines a
+planning formalism capable of representing the required semantics.
+
+%\paragraph{Planning-formalism selection.}
+%
+Among the reasoning skills satisfying the identified requirements, the
+architecture selects an adequate planning formalism according to a
+\emph{minimality principle}. The objective is not to select the most
+expressive planner available, but the least demanding formalism whose
+representational and reasoning capabilities are sufficient for the current
+problem.
+%
+This limits unnecessary modeling complexity and avoids imposing the
+computational cost of richer planning paradigms when their additional
+expressivity is not required.
+%
+%\paragraph{Contextual planning-model synthesis.}
+%
+Once a planning formalism has been selected, the knowledge required by the
+corresponding planning model is synthesized from the inferred graph.
+Grounded function instances are abstracted into typed action schemas, while
+the contextual knowledge provides the relevant objects, initial-state
+description, and goal conditions.
+%
+This abstraction preserves the individual-level dependencies established during semantic
+inference while replacing specific grounded individuals with typed variables.
+The resulting representation therefore includes only the behavioral
+knowledge supported by the current context and required by the selected
+planning formalism.
+
+%\paragraph{Planning, grounding, and execution.}
+%
+The synthesized model and goal are finally submitted to the selected
+decision-making framework. The resulting plan is grounded through the
+Embedded System Bridge and translated into operations supported by the
+Acting Component. During execution, the robot changes the environment and
+new perceptual information becomes available. Such changes are reflected in
+the knowledge graph and may invalidate assumptions used during previous
+reasoning cycles.
+%
+The cognitive process can consequently be reactivated to update the set of
+feasible functions, revise the planning model, or reconsider the selected
+planning formalism when the characteristics of the problem have changed.
+
+
+
+
+
+The resulting architecture extends the traditional
+\emph{sense--plan--act} loop with an explicit cognitive mediation layer.
+Perception does not directly instantiate a planner-specific state, but
+updates a semantic representation from which the operational space of the
+agent is inferred. Similarly, planning is preceded by a metacognitive phase
+that reasons about the characteristics of the problem itself before selecting
+and configuring a suitable problem-solving skill.
+%
+The control flow can therefore be summarized as:
+
+
+
+\begin{equation}
+\begin{split}
+\textit{Sense Context} \rightarrow
+\textit{Interpret Goal} \rightarrow
+\textit{Infer Opportunities}\\
+{}\rightarrow
+\textit{Action Model} \rightarrow
+\textit{Plan} \rightarrow
+\textit{Act}.
+\end{split}
+\label{eq:cognitive-control-loop}
+\end{equation}
+
+
+\noindent
+The stages of the pipeline constitute the cognitive and metacognitive mediation introduced by the proposed architecture. They decouple the semantic characterization of the current problem from its concrete planning representation, enabling the same knowledge infrastructure to support heterogeneous decision-making formalisms.
+
+
+
+%
+%
+%
+\subsection{Plan-based Control and Knowledge-based Awareness}
+\label{sec:related-work}
+%
+The integration of AI reasoning and robotic control has long been recognized
+as a key requirement for autonomous systems operating in real-world
+environments \cite{rajansaffio17}. In this perspective, autonomy cannot be
+reduced to the independent availability of perception, planning, and control
+methods, but requires their integration into a coherent process connecting
+reasoning with situated interaction.
+%
+In particular, deliberation in autonomous robots encompasses several
+interdependent functions, including planning, acting, monitoring, observing,
+and learning \cite{ingrand2017}. Planning is therefore one component of a
+broader control process in which decisions must continuously interact with
+the state of the robot and its environment.
+
+%
+%\paragraph{Planning and acting in robotic architectures.}
+%
+The need to coordinate deliberative reasoning and reactive control has
+motivated several architectural approaches. Classical three-layer
+architectures separate deliberative, executive, and reactive functionalities
+to combine long-term reasoning with timely responses to environmental
+changes \cite{Gat1997OnArchitectures,laas-archi}. Such architectures
+established an important separation between the generation of plans and their
+situated execution, introducing executive mechanisms that mediate between
+symbolic decisions and low-level robot control.
+%
+Planning frameworks have subsequently addressed increasingly rich features
+of acting domains. Temporal approaches such as IxTeT explicitly account for
+temporal constraints and concurrent activities \cite{ixtet}, while
+hierarchical approaches exploit procedural structure to organize
+deliberation and acting. Recent work on hierarchical operational models, for
+example, investigates the integration of acting, planning, and learning
+around hierarchical representations of operational knowledge
+\cite{patra2021,lima2025}. Other approaches have investigated hierarchical
+and hybrid planning for mobile robots, including mechanisms for adapting task
+structures during operation \cite{stock2015}.
+%
+Situated-agent architectures have also emphasized the importance of tightly
+coupling planning and execution, particularly in domains in which plans
+cannot be assumed to remain valid throughout their execution
+\cite{Py2010ASystems,Rajan2010AdaptiveExecution}.
+
+These works provide different solutions to the fundamental problem of
+integrating deliberation and acting in autonomous robotic systems. They also
+show that the representation underlying deliberation can vary substantially
+according to the characteristics of the considered domain, including, for
+example, temporal, hierarchical, numeric, or uncertainty-related aspects.
+%
+In most plan-based controllers, however, the identification of such
+characteristics and the consequent choice of how the planning problem should
+be represented are primarily part of the engineering process. A designer
+selects a suitable planning paradigm, determines which features of the
+application must be represented, and develops the corresponding planning
+model and its connection with the robotic system.
+%
+Our work focuses specifically on this usually implicit layer of
+problem-solving knowledge. Rather than proposing a replacement for existing
+planning and acting architectures, we investigate how part of the reasoning
+normally performed by the designer can be made explicit within the cognitive
+architecture itself. In particular, we represent both planning-relevant
+characteristics of the current problem and knowledge about the reasoning
+capabilities of available planning approaches, allowing the agent to reason
+about the relationship between the two.
+
+%
+%\paragraph{Bridging planning frameworks and robotic systems.}
+%
+A complementary line of research has focused on reducing the engineering gap
+between planning technologies and robotic software. ROSPlan
+\cite{rosplan}, for instance, provides an architecture connecting
+domain-independent planning with ROS-based robotic systems, while more recent
+frameworks such as Unified Planning provide a common modeling and programming
+interface through which different planning engines and formalisms can be
+accessed \cite{upf2025}.
+%
+Bridging approaches further facilitate the connection between planning
+models and executable robot operations. ROS-TiPlEx \cite{rostiplex}, for
+example, addresses the integration of planning and robotics expertise,
+whereas skill-oriented frameworks such as SkiROS provide abstractions for
+connecting symbolic task descriptions with executable robot skills
+\cite{Rovida2017SkiROSAROS}.
+
+These approaches considerably simplify the engineering of plan-based
+controllers by providing reusable abstractions between planning technologies
+and robotic software. Our work addresses a complementary aspect of this
+integration problem.
+%
+Even when a common planning interface or a reusable execution bridge is
+available, an engineer must still determine which aspects of the current
+domain are relevant to deliberation, how they should be represented in a
+planning model, and which planning capabilities are appropriate for the
+problem under consideration. These decisions are typically external to the
+runtime reasoning process of the robot.
+%
+We investigate whether semantic and metacognitive reasoning can make such
+problem-characterization knowledge explicit and use it at runtime to support
+the configuration of the planning process. Existing planning frameworks and
+robot--planner bridges are therefore not alternatives to the proposed
+approach; rather, they provide decision-making and integration capabilities
+that the cognitive architecture can exploit according to the interpreted
+problem context.
+
+%
+%\paragraph{Knowledge-based awareness for planning and acting.}
+%
+Semantic and knowledge-based approaches address another important aspect of
+robot autonomy: providing explicit models through which robots can interpret
+objects, actions, capabilities, and situations. Ontological reasoning has
+been combined with hierarchical planning, for example, to exploit
+description-logic knowledge during HTN reasoning
+\cite{hartanto2008fusing}. Semantic representations of functional
+affordances have also been used to reason about the actions enabled by
+objects and their relevance in socially situated robot behavior
+\cite{awaad2015role}.
+%
+More broadly, cognitive robotic architectures have exploited explicit
+knowledge representations to integrate perception, reasoning, and action.
+The architecture proposed by Lemaignan et al. \cite{lemaignan2017}, for
+example, illustrates how symbolic knowledge can support cognitive and social
+interaction by maintaining explicit models used by different reasoning
+processes.
+%
+Skill-oriented approaches further connect semantic knowledge with robot
+capabilities and manipulation. SkillMaN \cite{skillman2020} integrates
+perception, knowledge-based reasoning, symbolic and geometric planning, and
+execution around semantic descriptions of manipulation skills.
+Related work has also investigated planner-independent representations and
+interfaces for combining symbolic and geometric reasoning
+\cite{Srivastava2014CombinedLayer}.
+
+
+
+Our previous work has explored ontology-based representations to improve the
+awareness and adaptability of plan-based robotic agents
+\cite{Borgo2019Knowledge-basedDomains,Umbrico2023EnhancingManufacturing}.
+In these approaches, semantic models explicitly characterize objects,
+capabilities, functions, and procedural knowledge, allowing reasoning
+processes to contextualize the operational knowledge available to an agent.
+%
+These contributions, together with the broader literature discussed above,
+demonstrate the value of explicit semantic knowledge for increasing the
+awareness of plan-based robotic systems. Ontologies can provide a common
+interpretation of objects, capabilities, actions, and situations and support
+the contextualization of the operational knowledge available to an agent.
+%
+The perspective investigated in this paper extends the role assigned to such
+knowledge toward a different reasoning target. In addition to asking
+\emph{what can the agent do in the current situation?}, we are interested in
+the related question \emph{what kind of planning problem does the current
+situation induce?}
+%
+The distinction is relevant because contextual changes can affect not only
+the set of feasible actions, but also the representational features
+necessary to reason about them. For example, the presence of temporal
+relations, hierarchical structures, quantitative capacities, or other
+constraints can change the characteristics of the problem even when the
+overall goal pursued by the agent remains conceptually similar.
+%
+Semantic knowledge is therefore used here as an intermediate representation
+through which grounded operational knowledge can be related to knowledge
+about alternative problem-solving capabilities.
+
+
+
+
+%
+%\paragraph{Metacognition and problem-solving awareness.}
+%
+The notion of metacognition provides a further perspective on this problem.
+In cognitive systems, metacognition broadly concerns knowledge and reasoning
+about the cognitive processes of the system itself. Recent work has started
+to investigate explicit semantic representations supporting such
+introspection. The Meta-Ontology for Introspection (MOI) \cite{moi}, for
+example, provides an ontological framework for representing cognitive
+components and processes, their capabilities, and the information exchanged
+among them, making aspects of the internal cognitive organization explicitly
+available for introspective reasoning.
+%
+Complementary research has investigated metacognition from a
+problem-solving perspective, considering mechanisms that reason about
+alternative cognitive strategies and their adequacy with respect to a
+problem \cite{Ganapini2023ThinkingMetacognition,fabiano2025}. This
+``thinking about thinking'' perspective is particularly relevant when an
+agent has access to heterogeneous reasoning capabilities, since addressing a
+problem can then entail not only deciding which actions to perform, but also
+reasoning about how the decision problem itself should be represented and
+approached.
+
+From this perspective, the problem addressed in this work has a
+metacognitive nature. The object of reasoning is not only the external state
+of the environment or the actions available to the robot, but also the
+characteristics of the decision problem generated by such knowledge and the
+adequacy of the agent's own reasoning capabilities for addressing it.
+%
+We build on the general metacognitive perspective and investigate its
+application to plan-based robotic control, where heterogeneous planning
+formalisms provide different representational and reasoning capabilities.
+Accordingly, metacognition is interpreted here as a mediation process between
+knowledge about the operational problem and knowledge about available
+problem-solving skills.
+%
+The objective is to progressively move part of the problem-formulation and
+planning-configuration knowledge that is normally held by the system designer
+into the runtime cognitive model of the agent.
+
+
+
+%
+\paragraph{Positioning of the proposed approach.}
+%
+The proposed architecture should therefore be regarded as complementary to,
+rather than competitive with, existing approaches to plan-based robot
+control. Planning and acting architectures provide mechanisms for integrating
+deliberation and execution; bridging frameworks facilitate the use of
+planning technologies on robotic platforms; and knowledge-based approaches
+provide semantic awareness of agents, capabilities, actions, and
+environmental situations.
+%
+We focus on a different aspect of the integration problem that has received
+comparatively limited explicit attention: the knowledge required to
+characterize a planning problem and to relate its representational
+requirements to the reasoning capabilities available to the agent. Such
+knowledge is commonly implicit in the engineering choices through which a
+plan-based controller is designed and configured.
+
+The architecture investigates how this knowledge can instead become part of
+the cognitive model of the agent. Semantic reasoning is used to ground the
+theoretical operational knowledge of the robot with respect to the current
+context, while the resulting knowledge is abstracted into planning-relevant
+structures. Metacognitive reasoning can then relate the characteristics
+emerging from this contextual representation to declarative descriptions of
+available problem-solving capabilities.
+%
+In this perspective, the contribution is not a new planning formalism or a
+new robot--planner interface, but a semantic and metacognitive layer concerned
+with the characterization and configuration of the planning process itself.
+
+The long-term objective is to enable more flexible plan-based architectures
+in which the boundary between domain modeling and problem solving is less
+rigidly fixed at design time. In the approach investigated here, changes in
+the operational context can potentially affect not only the state supplied
+to a planner, but also the behavioral knowledge included in the planning
+model and the type of reasoning considered appropriate for the problem.
+%
+The following sections describe the semantic grounding--abstraction
+mechanisms introduced to support this process and their integration with the
+planning component.
+
+
+
+%
+%
+%
+%
+\section{Ontology-Driven Metacognition}
+\label{sec:ontometa}
+%
+This section introduces the semantic representation and reasoning mechanisms
+supporting metacognitive plan-based control. The proposed approach establishes
+a bridge between the intensional knowledge encoded by the ontology and the
+operational knowledge required by planning frameworks.
+%
+To this aim, we first refine the semantics of robot \texttt{Function}s to
+explicitly represent the objects, qualities, and value-dependent conditions
+involved in their execution. Production rules then contextualize these
+descriptions with respect to the current ABox, materializing candidate
+function instances and their possible effects. Finally, the resulting
+grounded knowledge is generalized through a knowledge-graph abstraction
+process that derives contextual action schemas.
+%
+The overall mechanism therefore combines two complementary directions of
+reasoning: a \emph{grounding} process, from general ontological descriptions
+to state-dependent behavioral knowledge, and an \emph{abstraction} process,
+from inferred individual-level patterns to reusable planning schemas.
+
+
+
+%
+%
+%
+%
+\subsection{Refining the semantics of Functions}
+%
+We characterize the low-level operations (skills) a robotic agent can perform through the notion of \emph{functions} \cite{Borgo2011OnFunctions}. This notion characterizes the functional space of an agent by distinguishing operations according to the effects they can produce on the qualities of physical objects. In particular, functions describe how agents can interact with their environment by modifying the properties and configurations of the objects involved in their execution.
+%
+We refine this characterization to provide a more expressive and general semantic description of operational conditions and possible state changes, independently of their subsequent representation within a particular planning formalism. Specifically, the proposed model characterizes the physical objects participating in the execution of a function, the individual qualities determining its applicability and effects, and the conditions or dependencies describing how these qualities may change as a consequence of execution.
+%
+To this aim, the ontological definition of \texttt{Function} establishes the relationships between executable operations, participating objects, their qualities, and the semantic descriptions of conditions and transitions associated with their execution.
+%
+The resulting representation is intended to provide a planner-independent characterization of operational knowledge. Such knowledge can subsequently be grounded with respect to the current environment and abstracted to identify the representational requirements of the planning problem. The selection and configuration of an appropriate planning formalism are therefore treated as separate reasoning activities, rather than being directly encoded into the semantics of individual functions.
+
+
+\begin{equation}
+\begin{tabular}{r l}
+%
+\texttt{Function} $\sqsubseteq$ &
+    \texttt{Method} $\sqcap$\\
+&
+    $\exists$ \texttt{requires}.\texttt{Capability} $\sqcap$\\
+&
+    $\exists$ \texttt{requires}.\texttt{ReasoningMethod} $\sqcap$\\
+&
+    $\forall$ \texttt{canBePerformedBy}.\texttt{Agent} $\sqcap$\\
+&
+    $\exists$ \texttt{hasTarget}.\texttt{PhysicalObject} $\sqcap$\\
+&
+    $\forall$ \texttt{hasEffectOn}.\texttt{Quality} $\sqcap$\\
+&
+    $\forall$ \texttt{hasPreconditionOn}.\texttt{Quality} $\sqcap$\\
+&
+    $\forall$ \texttt{requiresAlignment}.\texttt{BeliefAlignment} $\sqcap$\\
+&
+    $\forall$ \texttt{assertsAlignment}.\texttt{BeliefAlignment} $\sqcap$\\
+&
+    $\forall$ \texttt{negatesAlignment}.\texttt{BeliefAlignment}
+%
+\end{tabular}
+\end{equation}
+
+The displayed expression summarizes the intended Function interface.
+The local OWL file specializes the reused SOHO class through the
+individual Function definitions below. The property \texttt{requires}
+expresses meta-knowledge concerning the
+capabilities necessary for the implementation of a function and the reasoning
+necessary to plan correct behaviors.
+%
+Then, the property \texttt{canBePerformedBy} specifies the type of object that
+can implement a function. The property \texttt{hasTarget} specifies the types
+of objects that are affected by the execution of a function. The properties
+\texttt{hasEffectOn} and \texttt{hasPreconditionOn} specify the relationships
+between the execution of a function and the qualities of performing and target
+objects. Specifically, these properties identify the individual qualities of
+involved objects that are affected by the execution of a function and those
+that contribute to enabling its execution.
+%
+
+The ontology represents planning-relevant conditions as individuals of
+\texttt{BeliefAlignment}. Rather than identifying an alignment with the factual value
+currently assumed by a quality, we characterize it as a description of a
+condition that is relevant to the execution of a \texttt{Function}.
+%
+This distinction is important because the factual state of the environment
+remains represented according to the DOLCE Object--Quality--Region pattern,
+where individual \texttt{Quality}s are associated with their current
+\texttt{Region}s. Alignments instead belong to the descriptive layer of the
+ontology and characterize conditions or possible transitions that a
+function requires or produces.
+
+Accordingly, \texttt{BeliefAlignment} is defined as a specialization of the DOLCE
+notion of \texttt{Diagnosis}, i.e., a description used to characterize a
+particular condition. An alignment concerns the physical objects and qualities
+involved in such a condition and refers to the regions necessary to
+characterize their relevant values. The base class is declared as
+%
+\begin{equation}
+\begin{tabular}{r l}
+%
+\texttt{BeliefAlignment} $\sqsubseteq$ & \texttt{Diagnosis}.
+%
+\end{tabular}
+\label{eq:belief-alignment}
+\end{equation}
+%
+The properties \texttt{concernsObject} and \texttt{concernsQuality}
+identify, respectively, the object and the individual quality to which the
+condition refers, whereas \texttt{hasBeliefAlignmentValue} provides the general
+relation with the regions participating in its characterization.
+%
+Importantly, these relations describe a condition associated with a
+function and do not assert the current value of the concerned quality.
+Current factual values remain represented through the
+\texttt{hasRegion} relation between individual qualities and regions.
+
+
+Different operational conditions and transitions can exhibit different semantic structures.
+For this reason, \texttt{BeliefAlignment} provides a general semantic interface that
+can be specialized according to the structure of the condition to be
+represented.
+%
+A first specialization considered in this work is
+\texttt{RegionChangeAlignment}, which describes a transition in the region
+associated with a particular quality of a physical object:
+
+
+\begin{equation}
+\begin{tabular}{r l}
+%
+\texttt{RegionChangeAlignment} $\equiv$ &
+    \texttt{BeliefAlignment} $\sqcap$\\
+&
+    $= 1$ \texttt{concernsObject}.\texttt{PhysicalObject} $\sqcap$\\
+&
+    $= 1$ \texttt{concernsQuality}.\texttt{Quality} $\sqcap$\\
+&
+    $= 1$ \texttt{hasInitialValue}.\texttt{Region} $\sqcap$\\
+&
+    $= 1$ \texttt{hasResultingValue}.\texttt{Region}.
+%
+\end{tabular}
+\label{eq:region-change-alignment}
+\end{equation}
+
+
+Capacity transitions use the same class. The concerned quality is
+\texttt{Containment}, and both values are \texttt{NumericCapacityRegion}
+individuals.
+
+
+The properties for initial and resulting values specialize the shared
+\texttt{hasBeliefAlignmentValue} relation. The former identifies the region characterizing
+the value before the transition, while the latter identifies the region
+resulting from the transition.
+%
+This specialization makes the internal structure of a state change explicit
+while maintaining a uniform relation between \texttt{Function}s and
+planning-relevant conditions through the general notion of
+\texttt{BeliefAlignment}. Other alignment subclasses can analogously characterize
+different condition patterns when required by the semantics of a function.
+%
+A further specialization, \texttt{RegionGuardAlignment}, describes a
+condition requiring the region associated with an individual quality
+to satisfy a specified value constraint. The axiom below identifies the
+region used by the guard; any comparison operator (e.g., equality or a
+numeric threshold) requires an explicit interpretation in the condition
+evaluation mechanism.
+%
+Unlike \texttt{RegionChangeAlignment}, it does not characterize a
+transition between regions, but a condition to be evaluated against
+the current state.
+
+\begin{equation}
+\begin{tabular}{r l}
+\texttt{RegionGuardAlignment} $\equiv$ &
+    \texttt{BeliefAlignment} $\sqcap$\\
+&
+    $= 1$ \texttt{concernsObject}.\texttt{PhysicalObject} $\sqcap$\\
+&
+    $= 1$ \texttt{concernsQuality}.\texttt{Quality} $\sqcap$\\
+&
+    $= 1$ \texttt{hasBeliefAlignmentValue}.\texttt{Region}.
+\end{tabular}
+\label{eq:region-guard-alignment}
+\end{equation}
+
+
+
+
+%
+A further specialization, \texttt{QualityBindingAlignment}, describes a
+persistent dependency between individual qualities of distinct physical
+objects. The binding includes a Region annotation and retains the
+relationship between the qualities even as their values evolve:
+%
+\begin{equation}
+\begin{tabular}{r l}
+\texttt{QualityBindingAlignment} $\equiv$ &
+    \texttt{BeliefAlignment} $\sqcap$\\
+&
+    $\geq 2$ \texttt{concernsObject}.\texttt{PhysicalObject} $\sqcap$\\
+&
+    $\geq 2$ \texttt{concernsQuality}.\texttt{Quality} $\sqcap$\\
+&
+    $= 1$ \texttt{hasBeliefAlignmentValue}.\texttt{Region}.
+\end{tabular}
+\label{eq:quality-binding-alignment}
+\end{equation}
+%
+The description identifies the participating objects and individual
+qualities, but these cardinality constraints alone do not specify how a
+change propagates between them. In the manipulation examples below, the
+intended binding is a directed spatial dependency: the pose of a grasped
+or contained object depends on the pose of its reference embodiment or
+container. The dependency may preserve a relative spatial configuration
+rather than equality of absolute pose regions. Its activation, deactivation,
+and propagation are responsibilities of execution-state management; a
+prospective binding inferred for a function does not establish an active
+relationship in the factual state.
+%
+For a more precise characterization, the binding may distinguish the
+reference and dependent qualities through dedicated properties, such as
+\texttt{hasReferenceQuality} and \texttt{hasDependentQuality}, both
+specializing \texttt{concernsQuality}. These role properties are a proposed
+ontology refinement; the production rules below retain the currently
+represented \texttt{concernsQuality} pattern.
+
+Functions are related to such condition descriptions through three
+specialized relations. \texttt{requiresAlignment} associates a function with a
+condition that must be satisfied for its execution, whereas
+\texttt{assertsAlignment} and \texttt{negatesAlignment} characterize conditions
+that are respectively established or invalidated by its execution.
+%
+The actual interpretation of a condition depends on the type of
+\texttt{BeliefAlignment}. For example, a \texttt{RegionChangeAlignment} associated
+through \texttt{assertsAlignment} describes a transition from an initial to a
+resulting region for the concerned quality. This allows the general
+Function--BeliefAlignment relation to remain independent of the particular
+state-transition pattern represented by individual alignment subclasses.
+%
+This general interpretation can be further specialized according to the
+different types of objects involved and the types and numbers of involved
+qualities. 
+
+
+% MoveTo: role-based navigation reference and connectivity-aware grounding.
+% Requires amsmath, graphicx. This is a focused presentation of the
+% intended semantics; see the accompanying review for remaining TBox mismatches.
+
+% Compact notation for the three grounding rules.
+% Each abbreviation expands into the indicated conjunction of RDF patterns.
+\paragraph{Compact notation for grounding rules.}
+To keep the individual-level rules readable, we introduce the following
+\emph{notational abbreviations} for conjunctions of ABox atoms. They are
+not additional ontology classes or properties. All variables refer to
+individuals; free antecedent variables are implicitly universally quantified,
+and repeated variables enforce identity across patterns.
+Here, $H$, $P$, $R$, $C$, and $Q$ abbreviate respectively
+$\mathit{hasQuality}$, $\mathit{hasPart}$, $\mathit{hasRegion}$,
+$\mathit{connects}$, and $\mathit{hasRole}$.
+{\footnotesize
+\begin{equation}
+\begin{aligned}
+\mathsf{NavPart}(e,b,h,c,q)\ \equiv{}&
+ P(e,b)\land\mathit{RobotPart}(b)\land Q(b,h)
+ \land\mathit{NavigationReferencePart}(h)\\
+ &{}\land H(b,c)\land\mathit{NavigationCapability}(c)
+ \land H(b,q)\land\mathit{Pose}(q),\\
+\mathsf{GraspPart}(e,b,h,c,q)\ \equiv{}&
+ P(e,b)\land\mathit{RobotPart}(b)\land Q(b,h)
+ \land\mathit{GraspingReferencePart}(h)\\
+ &{}\land H(b,c)\land\mathit{GraspObjectCapability}(c)
+ \land H(b,q)\land\mathit{Pose}(q),\\
+\mathsf{Loc}(l,q,v)\ \equiv{}&
+ H(l,q)\land\mathit{Pose}(q)\land R(q,v),\\
+\mathsf{Obj}(o,q,v)\ \equiv{}&
+ \mathit{InteractingObject}(o)\land\mathsf{Loc}(o,q,v),\\
+\mathsf{Reach}(l,r,x)\ \equiv{}&
+ \mathit{NavigationLocation}(l)\land H(l,r)\\
+ &{}\land\mathit{ReachabilityDisposition}(r)\land C(r,x).
+\end{aligned}
+\label{eq:grounding-shorthand}
+\end{equation}
+}
+The notation $\mathsf{Loc}(o,q,v)$ is used only as a convenient
+pose--Region pattern and does not classify $o$ as a location.
+For the rule consequents, we abbreviate the following alignment patterns:
+{\footnotesize
+\begin{equation}
+\begin{aligned}
+\mathsf{Guard}(g,b,q,v)\ \equiv{}&
+ \mathit{RegionGuardAlignment}(g)\land
+ \mathit{concernsObject}(g,b)\land
+ \mathit{concernsQuality}(g,q)\land\\
+ &\mathit{hasBeliefAlignmentValue}(g,v),\\
+\mathsf{Change}(f,x,q,v_0,v_1)\ \equiv{}&
+ \mathit{RegionChangeAlignment}(f)\\
+ &{}\land\mathit{concernsObject}(f,x)
+ \land\mathit{concernsQuality}(f,q)\\
+ &{}\land\mathit{hasInitialValue}(f,v_0)
+ \land\mathit{hasResultingValue}(f,v_1),\\
+\mathsf{Binding}(f,b,o,q_b,q_o,v)\ \equiv{}&
+ \mathit{QualityBindingAlignment}(f)\\
+ &{}\land\mathit{concernsObject}(f,b)
+ \land\mathit{concernsObject}(f,o)\\
+ &{}\land\mathit{concernsQuality}(f,q_b)
+ \land\mathit{concernsQuality}(f,q_o)\\
+ &\land\mathit{hasBeliefAlignmentValue}(f,v),\\
+\mathsf{ConnAlign}(f,r,o)\ \equiv{}&
+ \mathit{ConnectAssertionAlignment}(f)\\
+ &{}\land\mathit{concernsQuality}(f,r)
+ \land\mathit{concernsObject}(f,o).
+\end{aligned}
+\label{eq:alignment-shorthand}
+\end{equation}
+}
+These abbreviations preserve the exact participating individuals and
+the predicates materialized by the production rules; only their display
+is compressed.
+
+
+%
+%
+%
+\paragraph{Move function.}
+The \texttt{MoveTo} function characterizes a potential navigation transition
+between two connected locations. Its semantics distinguish the embodiment
+performing navigation from the particular physical part whose pose provides
+the reference configuration for that operation. Rather than introducing a
+specialized physical-part type, the ontology represents
+\texttt{NavigationReferencePart} as a specialization of \texttt{dul:Role}.
+A \texttt{RobotPart} can play this role through \texttt{dul:hasRole}, allowing
+the navigation reference to be selected contextually without changing the
+part's physical classification. In the MobiPick configuration, the mobile
+base plays this role, whereas other parts, such as the arm, may bear their
+own pose qualities without serving as the navigation reference.
+%
+The following DL axiom summarizes the principal constraints relevant to
+navigation grounding. The superclass \texttt{Function} is displayed for
+readability, although the ontology classifies \texttt{MoveTo} under
+\texttt{Channel}, a specialization within the function taxonomy.
+The nested restrictions describe admissible types and relationships;
+they do not enforce that the different property paths select the same
+individual part or pose quality in a particular grounding.
+%
+{\footnotesize
+\begin{equation}
+\begin{aligned}
+\texttt{MoveTo}\sqsubseteq{}&\ \texttt{Function}\ \sqcap\\
+ &\exists\,\texttt{requiresCapability}.\texttt{NavigationCapability}\ \sqcap\\
+ &\exists\,\texttt{requiresReasoning}.\texttt{ClassicalPlanning}\ \sqcap\\
+ &\forall\,\texttt{canBePerformedBy}.\texttt{EmbodiedAgent}\ \sqcap\\
+ &{=1}\,\texttt{hasTarget}.\texttt{RobotEmbodiment}\ \sqcap\\
+ &\forall\,\texttt{hasPreconditionOn}.(\texttt{Pose}\ \sqcap\\
+ &\qquad\exists\,\texttt{hasQuality}^{-}.\texttt{RobotPart})\ \sqcap\\
+ &\forall\,\texttt{hasEffectOn}.(\texttt{Pose}\ \sqcap\\
+ &\qquad\exists\,\texttt{hasQuality}^{-}.\texttt{RobotPart})\ \sqcap\\
+ &{=1}\,\texttt{requiresAlignment}.(\texttt{RegionGuardAlignment}\ \sqcap\\
+ &\qquad\exists\,\texttt{concernsObject}.(\texttt{RobotPart}\ \sqcap\\
+ &\qquad\qquad\exists\,\texttt{hasRole}.\texttt{NavigationReferencePart}))\ \sqcap\\
+ &\exists\,\texttt{assertsAlignment}.(\texttt{RegionChangeAlignment}\ \sqcap\\
+ &\qquad\exists\,\texttt{concernsObject}.(\texttt{RobotPart}\ \sqcap\\
+ &\qquad\qquad\exists\,\texttt{hasRole}.\texttt{NavigationReferencePart})).
+\end{aligned}
+\label{eq:moveto-role-axiom}
+\end{equation}
+}
+%
+Here \texttt{NavigationReferencePart} classifies role individuals.
+The \texttt{hasRole} relationship selects
+which physical part is relevant for the operation. The DL constraints
+characterize the eligible relationships and cardinalities, whereas the
+production rule binds the intended individuals across the different
+paths of the knowledge graph.
+%
+Let $a$ denote the embodied agent, $e$ its embodiment, $b$ a physical
+part of $e$, $n$ the navigation-reference role played by $b$, and $bp$
+the individual \texttt{Pose} quality borne by $b$. The embodiment bears a
+\texttt{NavigationCapability} $c$ in the present \texttt{MoveTo} rule. Let $l_s$ and $l_d$ denote source
+and destination \texttt{NavigationLocation} individuals. A
+\texttt{ReachabilityDisposition} $d_s$ borne by $l_s$ establishes the
+directed connectivity assertion $\mathit{connects}(d_s,l_d)$.
+Their respective pose qualities $p_s$ and $p_d$ have Regions $r_s$ and
+$r_d$. The production rule identifies these same individuals when constructing a navigation function and its alignment descriptions, using the abbreviations in Eqs.~\ref{eq:grounding-shorthand}--\ref{eq:alignment-shorthand}:
+%
+{\footnotesize
+\begin{equation}
+\begin{aligned}
+&\mathit{hasConstituent}(a,e)\land\mathit{RobotEmbodiment}(e)
+ \land H(e,c)\land\mathit{NavigationCapability}(c)\\
+&{}\land P(e,b)\land\mathit{RobotPart}(b)
+ \land Q(b,n)\land\mathit{NavigationReferencePart}(n)
+ \land H(b,bp)\land\mathit{Pose}(bp)\\
+&{}\land\mathsf{Reach}(l_s,d_s,l_d)
+ \land\mathit{NavigationLocation}(l_d)
+ \land\mathsf{Loc}(l_s,p_s,r_s)
+ \land\mathsf{Loc}(l_d,p_d,r_d)\\
+&\quad\longrightarrow\exists m,g,f\;\bigl[
+ \mathit{MoveTo}(m)\land\mathit{canBePerformedBy}(m,a)
+ \land\mathit{hasTarget}(m,e)\\
+&\qquad{}\land\mathit{requiresCapability}(m,c)
+ \land\mathit{hasPreconditionOn}(m,bp)
+ \land\mathit{hasEffectOn}(m,bp)\\
+&\qquad{}\land\mathit{requiresAlignment}(m,g)
+ \land\mathsf{Guard}(g,b,bp,r_s)\\
+&\qquad{}\land\mathit{assertsAlignment}(m,f)
+ \land\mathsf{Change}(f,b,bp,r_s,r_d)\bigr].
+\end{aligned}
+\label{eq:moveto-role-rule}
+\end{equation}
+}
+%
+The rule first identifies a physical part $b$ of the embodiment that
+plays the \texttt{NavigationReferencePart} role $n$. The shared variable
+$b$ then ensures that both inferred alignments concern this very part,
+while the shared variable $bp$ ensures that the required condition and
+the prospective effect refer to the same individual pose quality.
+The source Region $r_s$ is derived from the pose of $l_s$ and is used
+both as the value required by the \texttt{RegionGuardAlignment} and as
+the initial value of the \texttt{RegionChangeAlignment}. The resulting
+Region $r_d$ is derived from the pose of the particular destination
+$l_d$ connected to $l_s$ through $d_s$. Hence, the inferred function
+is grounded in a specific connected pair of locations rather than in
+arbitrary individuals satisfying compatible class restrictions.
+%
+Crucially, the rule does not test whether the reference part's current
+pose has Region $r_s$. It can therefore materialize a navigation
+opportunity even if the robot is presently elsewhere. The required
+source configuration is described by the guard alignment and can be
+satisfied by preceding behavior. Similarly, the rule does not change
+the factual \texttt{hasRegion} association of $bp$: the transition to
+$r_d$ is a prospective effect, not an assertion that navigation has
+already occurred. Thus, DL axioms specify intensional constraints,
+while shared variables in the production rule enforce the intended
+individual-level bindings. Full consistency with all ontology axioms
+remains a separate validation obligation.
+%
+Figure~\ref{fig:kg-moveto} illustrates this grounding pattern. Its
+antecedent includes the role assertion
+$\mathit{hasRole}(b,n)$ with
+$\mathit{NavigationReferencePart}(n)$, together with the directed
+location-connectivity relationship. The consequent includes both the
+required guard and prospective region-change alignments.
+%
+\begin{figure}[ht]
+    \centering
+    \resizebox{\linewidth}{!}{%
+    \begin{tikzpicture}[x=1.38cm,y=1cm]
+      % Upper panel: matched ABox facts. Lower panel: candidate Function and alignments.
+      \node[kg heading] at (-5.9,3.8) {Asserted context};
+      \node[kg fact] (base) at (-4.65,2.7) {$b$: RobotPart};
+      \node[kg fact] (role) at (-1.9,2.7) {$n$: NavigationReferencePart};
+      \node[kg fact] (pose) at (-4.65,1.55) {$bp$: Pose};
+      \node[kg fact] (source) at (1.35,2.7) {$l_s$: NavigationLocation\\Pose Region $r_s$};
+      \node[kg fact] (disposition) at (4.65,2.7) {$d_s$: ReachabilityDisposition};
+      \node[kg fact] (destination) at (5.1,1.55) {$l_d$: NavigationLocation\\Pose Region $r_d$};
+      \draw[kg edge] (base) -- node[kg label,above=4pt]{hasRole} (role);
+      \draw[kg edge] (base) -- node[kg label,left]{hasQuality} (pose);
+      \draw[kg edge] (source) -- node[kg label,above=4pt]{hasQuality} (disposition);
+      \draw[kg edge] (disposition.south) -- node[kg label,right]{connects} (destination.north);
+      \draw[gray!45] (-5.9,.8) -- (6.4,.8);
+      \node[kg heading] at (-5.9,.45) {Inferred description};
+      \node[kg inferred] (move) at (0,0) {$m$: MoveTo};
+      \node[kg inferred] (guard) at (-3.35,-1.6)
+        {RegionGuardAlignment\\$b$'s pose $bp$ at $r_s$};
+      \node[kg inferred] (change) at (3.35,-1.6)
+        {RegionChangeAlignment\\$b$'s pose $bp$: $r_s \to r_d$};
+      \draw[kg edge] (move) -- node[kg label,above,sloped]{requiresAlignment} (guard);
+      \draw[kg edge] (move) -- node[kg label,above,sloped]{assertsAlignment} (change);
+    \end{tikzpicture}}
+    \caption{Contextual grounding of \texttt{MoveTo}. The antecedent
+    identifies the embodiment's physical part $b$ playing the
+    \texttt{NavigationReferencePart} role $n$, its individual pose
+    quality $bp$, and two navigation locations connected through a
+    source \texttt{ReachabilityDisposition}. The production rule
+    materializes a \texttt{MoveTo} function, a
+    \texttt{RegionGuardAlignment} requiring the reference pose to
+    correspond to the source Region, and a
+    \texttt{RegionChangeAlignment} describing the prospective
+    transition to the destination Region. No factual pose value is
+    modified during inference.}
+    \label{fig:kg-moveto}
+\end{figure}
+
+% PickGraspable and PlaceGraspable aligned with mc_v0.4(6).rdf and rule(5).txt.
+% Requires amsmath and graphicx. Function is used as the readable superclass,
+% with the intermediate function taxonomy omitted.
+\paragraph{Pick and Place functions.}
+%
+The \texttt{PickGraspable} function characterizes the grasping of an
+\texttt{InteractingObject} accessible from a suitable
+\texttt{NavigationLocation}. Its semantics distinguishes two operational
+references within the same robot embodiment. A physical \texttt{RobotPart}
+playing the \texttt{NavigationReferencePart} role provides the pose whose
+required location must be satisfied before grasping; another physical
+\texttt{RobotPart} playing the \texttt{GraspingReferencePart} role provides
+the pose to which the manipulated object's pose becomes bound after grasping.
+Both concepts denote roles played by physical parts, rather than additional
+physical components. The two roles need not be played by distinct parts,
+although they are assigned to different parts in the considered mobile
+manipulation platform. The qualities and capabilities belong to the
+role-bearing parts, not to the role individuals themselves.
+%
+For readability, the following abbreviations denote class expressions,
+not additional physical-part classes:
+{\footnotesize
+\begin{equation}
+\begin{aligned}
+\texttt{NavRefPart} &\equiv \texttt{RobotPart}\sqcap
+ \exists\,\texttt{hasRole}.\texttt{NavigationReferencePart},\\
+\texttt{GraspRefPart} &\equiv \texttt{RobotPart}\sqcap
+ \exists\,\texttt{hasRole}.\texttt{GraspingReferencePart}.
+\end{aligned}
+\label{eq:pick-reference-part-expressions}
+\end{equation}
+}
+%
+The principal DL constraints of \texttt{PickGraspable} are summarized in
+Eq.~\ref{eq:pickgraspable-definition}. This readable projection of the OWL equivalent-class expression uses \texttt{Function}
+as the general superclass, omitting intermediate classes in the function
+taxonomy. Qualified cardinality restrictions constrain the expected kinds
+and numbers of participating entities and alignments; the relationships
+between their particular individuals are established by the production rule.
+{\footnotesize
+\begin{equation}
+\begin{aligned}
+\texttt{PickGraspable}\sqsubseteq{}&\ \texttt{Function}\sqcap\\
+&\exists\,\texttt{requires}.\texttt{ClassicalPlanning}\sqcap\\
+&\forall\,\texttt{canBePerformedBy}.(\texttt{EmbodiedAgent}\sqcap\\
+&\quad\exists\,\texttt{hasConstituent}.(\texttt{RobotEmbodiment}\sqcap\\
+&\qquad\exists\,\texttt{hasPart}.\texttt{GraspRefPart}))\sqcap\\
+&{=1}\,\texttt{hasTarget}.(\texttt{InteractingObject}\sqcap\\
+&\quad\exists\,\texttt{connects}^{-}.\texttt{ReachabilityDisposition})\sqcap\\
+&{=1}\,\texttt{hasPreconditionOn}.(\texttt{Pose}\sqcap\\
+&\quad\exists\,\texttt{hasQuality}^{-}.\texttt{NavRefPart})\sqcap\\
+&{=1}\,\texttt{hasPreconditionOn}.(\texttt{Pose}\sqcap\\
+&\quad\exists\,\texttt{hasQuality}^{-}.\texttt{InteractingObject})\sqcap\\
+&\forall\,\texttt{hasEffectOn}.(\texttt{Pose}\sqcap\\
+&\quad\exists\,\texttt{hasQuality}^{-}.\texttt{InteractingObject})\sqcap\\
+&{=1}\,\texttt{requiresAlignment}.(\texttt{RegionGuardAlignment}\sqcap\\
+&\quad{=1}\,\texttt{concernsObject}.\texttt{NavRefPart}\sqcap\\
+&\quad{=1}\,\texttt{concernsQuality}.\texttt{Pose}\sqcap\\
+&\quad\exists\,\texttt{hasBeliefAlignmentValue}.\texttt{Region})\sqcap\\
+&{=1}\,\texttt{assertsAlignment}.(\texttt{RegionChangeAlignment}\sqcap\\
+&\quad{=1}\,\texttt{concernsObject}.\texttt{InteractingObject}\sqcap\\
+&\quad\forall\,\texttt{concernsQuality}.\texttt{Pose})\sqcap\\
+&{=1}\,\texttt{assertsAlignment}.(\texttt{QualityBindingAlignment}\sqcap\\
+&\quad{=1}\,\texttt{concernsObject}.\texttt{GraspRefPart}\sqcap\\
+&\quad{=1}\,\texttt{concernsObject}.\texttt{InteractingObject}\sqcap\\
+&\quad\forall\,\texttt{concernsQuality}.\texttt{Pose})\sqcap\\
+&{=1}\,\texttt{negatesAlignment}.(\texttt{ConnectAssertionAlignment}\sqcap\\
+&\quad{=1}\,\texttt{concernsQuality}.\texttt{ReachabilityDisposition}\sqcap\\
+&\quad{=1}\,\texttt{concernsObject}.\texttt{InteractingObject}).
+\end{aligned}
+\label{eq:pickgraspable-definition}
+\end{equation}
+}
+%
+In particular, the pose mentioned by \texttt{hasPreconditionOn} and the
+\texttt{RegionGuardAlignment} belongs to the navigation-reference part,
+whereas the pose participating in the \texttt{QualityBindingAlignment}
+belongs to the grasping-reference part. The DL axioms characterize these
+relations intensionally but do not force all nested restrictions to select
+the same individual part or quality. Such identity constraints are made
+explicit in the grounding rule through shared variables.
+%
+Let $a$ denote an agent with embodiment $e$. Let $b_g$ be the physical
+part playing the grasping-reference role $h_g$, bearing the grasping
+capability $g$ and pose $q_g$. Independently, let $b_n$ be the physical
+part playing the navigation-reference role $h_n$, bearing the navigation
+capability $n$ and pose $q_n$. A navigation location $l$ bears a
+\texttt{ReachabilityDisposition} $r$ connected to the target object $o$;
+its pose $q_l$ has region $v_l$. The object's pose $q_o$ currently has
+region $v_o$. The following rule uses the compact patterns of Eqs.~\ref{eq:grounding-shorthand}--\ref{eq:alignment-shorthand} to display the individual-level pattern implemented by the Jena production rule.
+{\footnotesize
+\begin{equation}
+\begin{aligned}
+&\mathit{hasConstituent}(a,e)\land\mathit{RobotEmbodiment}(e)\\
+&{}\land\mathsf{GraspPart}(e,b_g,h_g,g,q_g)
+ \land\mathsf{NavPart}(e,b_n,h_n,n,q_n)\\
+&{}\land\mathsf{Reach}(l,r,o)
+ \land\mathsf{Loc}(l,q_l,v_l)
+ \land\mathsf{Obj}(o,q_o,v_o)\\
+&\quad\longrightarrow\exists p,u,v,w,t\;\bigl[
+ \mathit{PickGraspable}(p)
+ \land\mathit{canBePerformedBy}(p,a)
+ \land\mathit{hasTarget}(p,o)\\
+&\qquad{}\land\mathit{hasPreconditionOn}(p,q_n)
+ \land\mathit{hasPreconditionOn}(p,q_o)
+ \land\mathit{hasEffectOn}(p,q_o)\\
+&\qquad{}\land\mathit{requiresAlignment}(p,u)
+ \land\mathsf{Guard}(u,b_n,q_n,v_l)\\
+&\qquad{}\land\mathit{assertsAlignment}(p,v)
+ \land\mathsf{Binding}(v,b_g,o,q_g,q_o,v_l)\\
+&\qquad{}\land\mathit{assertsAlignment}(p,w)
+ \land\mathsf{Change}(w,o,q_o,v_o,v_l)\\
+&\qquad{}\land\mathit{negatesAlignment}(p,t)
+ \land\mathsf{ConnAlign}(t,r,o)\bigr].
+\end{aligned}
+\label{eq:pickgraspable-rule}
+\end{equation}
+}
+%
+The rule constructs a \texttt{RegionGuardAlignment} $u$ relating the
+navigation-reference pose $q_n$ to the Region $v_l$ of the navigation
+location. It does not require the navigation-reference part to be
+currently located at $v_l$. The condition may already hold or may need
+to be established by a preceding navigation operation. This separates
+the grounding of a possible grasp from the subsequent satisfaction of
+its execution preconditions.
+%
+The prospective effects concern different qualities. A
+\texttt{RegionChangeAlignment} $w$ describes the transition of the target
+object's pose from $v_o$ to $v_l$ under the adopted spatial abstraction.
+A \texttt{QualityBindingAlignment} $v$ establishes a persistent dependency
+between the target object's pose $q_o$ and the grasping-reference pose
+$q_g$, rather than the navigation-reference pose $q_n$. The alignment
+also records $v_l$ as its \texttt{hasBeliefAlignmentValue}, consistently
+with the executable rule. This common Region should be understood as a
+modeling abstraction for the grasp configuration, not as an independently
+verified relative geometric transform between the gripper and object.
+%
+Finally, the \texttt{ConnectAssertionAlignment} $t$ identifies the
+contextual connectivity assertion between the reachability disposition
+$r$ and the target object $o$. Its \texttt{concernsQuality} and
+\texttt{concernsObject} fillers are respectively the same individuals
+that occur in the antecedent of $\mathit{connects}(r,o)$.
+The \texttt{negatesAlignment} relation expresses the prospective
+invalidation of this particular connectivity relationship after
+successful grasping. Unlike the earlier reified-statement representation,
+this specialized alignment does not explicitly store an RDF predicate:
+its intended relation is fixed by the semantics of
+\texttt{ConnectAssertionAlignment}. In particular, the production rule
+constructs the correct subject--object pair through shared variables;
+any execution-time removal of the corresponding factual assertion is
+handled separately. Likewise, neither factual \texttt{hasRegion}
+associations nor active quality bindings are changed by grounding.
+
+The \texttt{ConnectAssertionAlignment} specialization is constrained in
+the ontology as follows:
+{\footnotesize
+\begin{equation}
+\begin{aligned}
+\texttt{ConnectAssertionAlignment}\sqsubseteq{}&\ \texttt{TripleAssertionAlignment}\sqcap\\
+&{=1}\,\texttt{concernsQuality}.\texttt{ReachabilityDisposition}\sqcap\\
+&{=1}\,\texttt{concernsObject}.\texttt{InteractingObject}.
+\end{aligned}
+\label{eq:connect-assertion-alignment}
+\end{equation}
+}
+%
+Figure~\ref{fig:kg-pickgraspable} illustrates the knowledge-graph pattern.
+The figure should depict two separate role individuals and two part-specific
+poses: the navigation-reference pose in the guard and the grasping-reference
+pose in the binding. The rule in Eq.~\ref{eq:pickgraspable-rule} specifies
+the full individual-level correspondences.
+%
+\begin{figure}[ht]
+    \centering
+    \resizebox{\linewidth}{!}{%
+    \begin{tikzpicture}[x=1.38cm,y=1cm]
+      \node[kg heading] at (-6.6,3.6) {Asserted context};
+      \node[kg fact] (base) at (-4.95,2.65)
+        {$b_n$: navigation-reference part\\Pose $q_n$};
+      \node[kg fact] (gripper) at (-1.85,2.65)
+        {$b_g$: grasping-reference part\\Pose $q_g$};
+      \node[kg fact] (site) at (1.75,2.65)
+        {$l$: NavigationLocation\\Pose Region $v_l$};
+      \node[kg fact] (disposition) at (4.95,2.65)
+        {$r$: ReachabilityDisposition};
+      \node[kg fact] (cargo) at (4.95,1.45)
+        {$o$: InteractingObject\\Pose $q_o$ at $v_o$};
+      \draw[kg edge] (site) -- node[kg label,above=4pt]{hasQuality} (disposition);
+      \draw[kg edge] (disposition) -- node[kg label,right]{connects} (cargo);
+      \draw[gray!45] (-6.6,.7) -- (6.6,.7);
+      \node[kg heading] at (-6.6,.35) {Inferred description};
+      \node[kg inferred] (pick) at (0,-.1) {$p$: PickGraspable\\Target $o$};
+      \node[kg inferred] (guard) at (-5,-2.05) {RegionGuardAlignment\\$b_n$'s pose $q_n$ at $v_l$};
+      \node[kg inferred] (bind) at (-1.6,-2.05)
+        {QualityBindingAlignment\\$q_g$ and $q_o$ at $v_l$};
+      \node[kg inferred] (change) at (1.6,-2.05)
+        {RegionChangeAlignment\\$o$'s pose $q_o$: $v_o\to v_l$};
+      \node[kg inferred] (access) at (5,-2.05)
+        {ConnectAssertionAlignment\\$r$ connects to $o$};
+      \draw[kg edge] (pick.south west) -- node[kg label,above,sloped]{requiresAlignment} (guard);
+      \draw[kg edge] (pick.south west) -- node[kg label,left]{asserts} (bind);
+      \draw[kg edge] (pick.south east) -- node[kg label,right]{asserts} (change);
+      \draw[kg edge] (pick.south east) -- node[kg label,above,sloped]{negatesAlignment} (access);
+    \end{tikzpicture}}
+    \caption{Grounding of \texttt{PickGraspable} using two operational roles
+    played by physical robot parts. The navigation-reference part determines
+    the required robot-location guard; the grasping-reference part supplies
+    the pose bound to the target object after grasping. The rule also
+    describes the object's pose transition and the prospective invalidation
+    of the \texttt{connects} relation represented by a
+    \texttt{ConnectAssertionAlignment}.}
+    \label{fig:kg-pickgraspable}
+\end{figure}
+
+
+The pose binding established after a successful \texttt{PickGraspable}
+remains active until a subsequent release operation. Both
+\texttt{PlaceGraspable} and \texttt{StoreGraspable} invalidate the
+previous binding with the grasping-reference part. The former releases the
+object onto a supporting surface, whereas the latter establishes a new
+binding between the object and a destination container.
+%
+The complementary operation \texttt{PlaceGraspable} describes the
+release of an \texttt{InteractingObject} at a designated
+\texttt{ManipulationLocation}. Unlike \texttt{PickGraspable}, which
+establishes a dependency between the object's pose and the pose of the
+part playing the \texttt{GraspingReferencePart} role, placing requires
+and prospectively invalidates that dependency. The robot's required
+navigation configuration is still expressed independently through the
+\texttt{NavigationReferencePart} role. Hence, the location at which the
+robot must be positioned and the location at which the object is deposited
+need not have the same pose Region.
+%
+In the current ontology, \texttt{PlaceGraspable} specializes
+\texttt{Release}, itself part of the function taxonomy. For readability,
+Eq.~\ref{eq:place-graspable} displays \texttt{Function} as its general
+superclass. The principal restrictions require an embodied performer with
+role-bearing navigation and grasping parts, an interacting-object target,
+pose-related preconditions and effects, a navigation guard, and a grasp
+binding that is both required and negated. The prospective effects also
+include a pose-region change and the assertion of a contextual
+\texttt{ConnectAssertionAlignment}.
+%
+{\footnotesize
+\begin{equation}
+\begin{aligned}
+\texttt{PlaceGraspable}\sqsubseteq{}&\ \texttt{Function}\sqcap\\
+&\exists\,\texttt{requires}.\texttt{ClassicalPlanning}\sqcap\\
+&\exists\,\texttt{canBePerformedBy}.(\texttt{EmbodiedAgent}\sqcap\\
+&\quad\exists\,\texttt{hasConstituent}.(\texttt{RobotEmbodiment}\sqcap\\
+&\qquad\exists\,\texttt{hasPart}.\texttt{GraspRefPart}))\sqcap\\
+&{=1}\,\texttt{hasTarget}.\texttt{InteractingObject}\sqcap\\
+&{=1}\,\texttt{hasPreconditionOn}.(\texttt{Pose}\sqcap\\
+&\quad\exists\,\texttt{hasQuality}^{-}.\texttt{NavRefPart})\sqcap\\
+&{=1}\,\texttt{hasPreconditionOn}.(\texttt{Pose}\sqcap\\
+&\quad\exists\,\texttt{hasQuality}^{-}.(\texttt{ManipulationLocation}\sqcap\\
+&\qquad\exists\,\texttt{connects}^{-}.\texttt{ReachabilityDisposition}))\sqcap\\
+&\exists\,\texttt{hasEffectOn}.(\texttt{Pose}\sqcap\\
+&\quad\exists\,\texttt{hasQuality}^{-}.\texttt{InteractingObject})\sqcap\\
+%
+&{=1}\,\texttt{requiresAlignment}.(\texttt{RegionGuardAlignment}\sqcap\\
+&\quad{=1}\,\texttt{concernsObject}.\texttt{NavRefPart}\sqcap\\
+&\quad{=1}\,\texttt{concernsQuality}.\texttt{Pose}\sqcap\\
+&\quad\exists\,\texttt{hasBeliefAlignmentValue}.\texttt{Region})\sqcap\\
+%
+&{=1}\,\texttt{requiresAlignment}.(\texttt{QualityBindingAlignment}\sqcap\\
+&\quad{=1}\,\texttt{concernsObject}.\texttt{GraspRefPart}\sqcap\\
+&\quad{=1}\,\texttt{concernsObject}.\texttt{InteractingObject}\sqcap\\
+&\quad\forall\,\texttt{concernsQuality}.\texttt{Pose})\sqcap\\
+%
+&{=1}\,\texttt{negatesAlignment}.(\texttt{QualityBindingAlignment}\sqcap\\
+&\quad{=1}\,\texttt{concernsObject}.\texttt{GraspRefPart}\sqcap\\
+&\quad{=1}\,\texttt{concernsObject}.\texttt{InteractingObject}\sqcap\\
+&\quad\forall\,\texttt{concernsQuality}.\texttt{Pose})\sqcap\\
+%
+&{=1}\,\texttt{assertsAlignment}.(\texttt{RegionChangeAlignment}\sqcap\\
+&\quad{=1}\,\texttt{concernsObject}.\texttt{InteractingObject}\sqcap\\
+&\quad{=1}\,\texttt{concernsQuality}.\texttt{Pose})\sqcap\\
+%
+&{=1}\,\texttt{assertsAlignment}.(\texttt{ConnectAssertionAlignment}\sqcap\\
+&\quad{=1}\,\texttt{concernsQuality}.\texttt{ReachabilityDisposition}\sqcap\\
+&\quad{=1}\,\texttt{concernsObject}.\texttt{InteractingObject}).
+\end{aligned}
+\label{eq:place-graspable}
+\end{equation}
+}
+%
+This characterization follows the corresponding OWL class expression,
+with the role-bearing part expressions introduced in
+Eq.~\ref{eq:pick-reference-part-expressions} used as readable
+abbreviations. The axiom identifies the destination site's Pose in
+\texttt{hasPreconditionOn}. The current operational rule links the
+target's Pose through that property and retains the destination through
+the placement-site link and resulting Region. The rule also establishes
+the individual identities shared across the alignments.
+%
+Let $a$ have embodiment $e$, with grasping-reference part $b_g$ bearing
+capability $g$ and pose $q_g$, and navigation-reference part $b_n$
+bearing capability $n$ and pose $q_n$. A navigation location $l$ bears
+reachability disposition $r$ and pose $q_l$ with Region $v_s$.
+The disposition connects $l$ to a destination manipulation location $d$
+whose pose $q_d$ has Region $v_d$. The target object $o$ has pose $q_o$
+with current Region $v_o$, and $v_o\neq v_d$. The rule then constructs a placing operation and its prospective alignments, using the same abbreviations:
+%
+{\footnotesize
+\begin{equation}
+\begin{aligned}
+&\mathit{hasConstituent}(a,e)\land\mathit{RobotEmbodiment}(e)\\
+&{}\land\mathsf{GraspPart}(e,b_g,h_g,g,q_g)
+ \land\mathsf{NavPart}(e,b_n,h_n,n,q_n)\\
+&{}\land\mathsf{Reach}(l,r,d)
+ \land\mathit{ManipulationLocation}(d)
+ \land\mathsf{Loc}(l,q_l,v_s)
+ \land\mathsf{Loc}(d,q_d,v_d)\\
+&{}\land\mathsf{Obj}(o,q_o,v_o)\land v_o\neq v_d\\
+&\quad\longrightarrow\exists p,u,v,w,t\;\bigl[
+ \mathit{PlaceGraspable}(p)
+ \land\mathit{canBePerformedBy}(p,a)
+ \land\mathit{hasTarget}(p,o)\\
+&\qquad{}\land\mathit{hasPreconditionOn}(p,q_n)
+ \land\mathit{hasPreconditionOn}(p,q_o)
+ \land\mathit{hasEffectOn}(p,q_o)\\
+&\qquad{}\land\mathit{requiresAlignment}(p,u)
+ \land\mathsf{Guard}(u,b_n,q_n,v_s)\\
+&\qquad{}\land\mathit{requiresAlignment}(p,v)
+ \land\mathit{negatesAlignment}(p,v)
+ \land\mathsf{Binding}(v,b_g,o,q_g,q_o,v_s)\\
+&\qquad{}\land\mathit{assertsAlignment}(p,w)
+ \land\mathsf{Change}(w,o,q_o,v_s,v_d)\\
+&\qquad{}\land\mathit{assertsAlignment}(p,t)
+ \land\mathsf{ConnAlign}(t,r,o)\bigr].
+\end{aligned}
+\label{eq:placegraspable-rule}
+\end{equation}
+}
+%
+The \texttt{RegionGuardAlignment} $u$ requires the navigation-reference
+part's pose $q_n$ to be associated with the source navigation Region
+$v_s$ when placing occurs. This is distinct from the destination Region
+$v_d$ used by the \texttt{RegionChangeAlignment} $w$ to describe the
+prospective relocation of the object. The initial value in that
+alignment is the held pose Region $v_s$. The observed $v_o$ is used
+only in the candidate inequality test. Consequently, grounding does not
+require the robot to occupy the source location at inference time.
+%
+The \texttt{QualityBindingAlignment} $v$ identifies the grasping-reference
+part and the target object's pose qualities. It is both required and
+negated by the placing function: the binding must hold before release and
+is invalidated as an effect. The asserted
+\texttt{ConnectAssertionAlignment} $t$ identifies the reachability
+disposition $r$ and object $o$ that should become connected after
+placing, thereby complementing the connectivity assertion prospectively
+invalidated by \texttt{PickGraspable}.
+%
+
+
+%%\paragraph{Scope of the grounding rule.}
+A distinction is necessary between the \emph{required} binding described
+by the inferred placing operation and a binding already known to be
+active. The current Jena rule does \emph{not} match an existing
+\texttt{QualityBindingAlignment} in its antecedent. Instead, it creates
+a new alignment individual $v$ and attaches it to both
+\texttt{requiresAlignment} and \texttt{negatesAlignment}. Therefore, the
+rule grounds candidate placing operations for objects satisfying its
+other conditions; it does not by itself verify that an object is
+currently grasped. This is consistent with prospective function
+materialization, provided execution-time applicability checks enforce
+the required binding. If grounding itself is intended to be restricted
+to already-grasped objects, the antecedent must additionally match the
+active binding (or an equivalent factual representation of grasp state).
+Similarly, the \texttt{notEqual} test compares the two \emph{Region
+individuals}; it does not establish geometric non-coincidence when
+distinct Regions may represent the same spatial extent.
+%
+Neither production rule directly updates the factual \texttt{hasRegion}
+relationships, activates or deactivates a quality binding, or changes a
+factual \texttt{connects} assertion. Both rules construct contextual
+function descriptions and alignments whose applicability and effects
+must be interpreted during subsequent execution reasoning.
+
+
+
+\paragraph{Store function.}
+%
+The function \texttt{StoreGraspable} extends the release semantics of
+\texttt{PlaceGraspable} to the case in which the destination is itself an
+\texttt{InteractingObject} providing containment. Rather than depositing
+an object at a \texttt{ManipulationLocation}, the agent transfers the
+object from its grasping-reference part to a container. The operation
+therefore requires a reachable container with available containment
+capacity and establishes a persistent spatial dependency between the
+stored object and that container.
+%
+As for placing, the navigation-reference part determines the spatial
+configuration required for execution, whereas the grasping-reference
+part identifies the reference of the binding to be invalidated. The
+container's pose determines the resulting symbolic spatial configuration
+of the stored object. These three roles must not be conflated.
+%
+For container $k$, let $M_k$ be its maximum capacity, $A_k$ its available
+capacity, and $d_o$ the demand of object $o$, all in common units.
+Static compatibility requires $0<d_o\leq M_k$. An applicable Store
+requires $A_k\geq d_o$ and projects $A_k'=A_k-d_o$.
+%
+The container profile includes an empty Region with $A_k=M_k$ and a
+full Region with $A_k=0$. Intermediate named Regions represent partially
+used capacity. The current Region is the asserted value of the
+containment quality. The transition Regions belong to prospective alignments.
+%
+The TBox defines the relevant quality-bearing objects and alignment
+patterns as named classes:
+{\footnotesize
+\begin{equation}
+\begin{aligned}
+\texttt{Container} &\equiv \texttt{PhysicalObject}
+ \sqcap\exists\,\texttt{hasQuality}.\texttt{Containment},\\
+\texttt{ReachableContainer} &\equiv \texttt{Container}\\
+ &\quad\sqcap\exists\,\texttt{connects}^{-}.\texttt{ReachabilityDisposition},\\
+\texttt{GraspBinding} &\equiv \texttt{QualityBindingAlignment}\\
+ &\quad\sqcap {=1}\,\texttt{concernsObject}.\texttt{GraspRefPart}\\
+ &\quad\sqcap {=1}\,\texttt{concernsObject}.\texttt{InteractingObject}\\
+ &\quad\sqcap\forall\,\texttt{concernsQuality}.\texttt{Pose},\\
+\texttt{ContainerBinding} &\equiv \texttt{QualityBindingAlignment}\\
+ &\quad\sqcap {=1}\,\texttt{concernsObject}.\texttt{InteractingObject}\\
+ &\quad\sqcap {=1}\,\texttt{concernsObject}.\texttt{Container}\\
+ &\quad\sqcap\forall\,\texttt{concernsQuality}.\texttt{Pose}.
+\end{aligned}
+\label{eq:store-expressions}
+\end{equation}
+}
+%
+Here \texttt{Containment} is the quality bearing a
+\texttt{NumericCapacityRegion}. The existing datatype properties
+\texttt{hasCapacity} and \texttt{hasCapacityMax} identify available and
+maximum capacity, respectively, under the interpretation adopted here.
+The declared datatype property \texttt{hasStorageDemand} supplies the
+object demand, written $\mathit{Demand}(o,d)$ in the rule.
+%
+The following revised DL characterization summarizes the principal
+restrictions of the quantitative storing function:
+{\footnotesize
+\begin{equation}
+\begin{aligned}
+\texttt{StoreGraspable}\sqsubseteq{}&\ \texttt{Function}\sqcap\\
+&\exists\,\texttt{requires}.\texttt{NumericPlanning}\sqcap\\
+&\exists\,\texttt{canBePerformedBy}.(\texttt{EmbodiedAgent}\sqcap\\
+&\quad\exists\,\texttt{hasConstituent}.(\texttt{RobotEmbodiment}\sqcap\\
+&\qquad\exists\,\texttt{hasPart}.\texttt{GraspRefPart}\sqcap\\
+&\qquad\exists\,\texttt{hasPart}.\texttt{NavRefPart}))\sqcap\\
+&{=1}\,\texttt{hasTarget}.\texttt{InteractingObject}\sqcap\\
+&{=1}\,\texttt{hasPreconditionOn}.(\texttt{Containment}\sqcap\\
+&\quad\exists\,\texttt{hasQuality}^{-}.\texttt{ReachableContainer})\sqcap\\
+&{=1}\,\texttt{hasPreconditionOn}.(\texttt{Pose}\sqcap\\
+&\quad\exists\,\texttt{hasQuality}^{-}.\texttt{NavRefPart})\sqcap\\
+&\exists\,\texttt{hasPreconditionOn}.(\texttt{Pose}\sqcap\\
+&\quad\exists\,\texttt{hasQuality}^{-}.\texttt{ReachableContainer})\sqcap\\
+&\exists\,\texttt{hasEffectOn}.(\texttt{Pose}\sqcap\\
+&\quad\exists\,\texttt{hasQuality}^{-}.\texttt{InteractingObject})\sqcap\\
+&\exists\,\texttt{hasEffectOn}.(\texttt{Containment}\sqcap\\
+&\quad\exists\,\texttt{hasQuality}^{-}.\texttt{ReachableContainer})\sqcap\\
+&{=1}\,\texttt{requiresAlignment}.(\texttt{RegionGuardAlignment}\sqcap\\
+&\quad{=1}\,\texttt{concernsObject}.\texttt{NavRefPart}\sqcap\\
+&\quad{=1}\,\texttt{concernsQuality}.\texttt{Pose})\sqcap\\
+&{=1}\,\texttt{requiresAlignment}.(\texttt{RegionGuardAlignment}\sqcap\\
+&\quad{=1}\,\texttt{concernsObject}.\texttt{Container}\sqcap\\
+&\quad{=1}\,\texttt{concernsQuality}.\texttt{Containment}\sqcap\\
+&\quad\exists\,\texttt{hasBeliefAlignmentValue}.\texttt{NumericCapacityRegion})\sqcap\\
+&{=1}\,\texttt{requiresAlignment}.\texttt{GraspBinding}\sqcap\\
+&{=1}\,\texttt{negatesAlignment}.\texttt{GraspBinding}\sqcap\\
+&{=1}\,\texttt{assertsAlignment}.\texttt{ContainerBinding}\sqcap\\
+&{=1}\,\texttt{assertsAlignment}.(\texttt{RegionChangeAlignment}\sqcap\\
+&\quad{=1}\,\texttt{concernsObject}.\texttt{InteractingObject}\sqcap\\
+&\quad{=1}\,\texttt{concernsQuality}.\texttt{Pose})\sqcap\\
+&{=1}\,\texttt{assertsAlignment}.(\texttt{RegionChangeAlignment}\sqcap\\
+&\quad{=1}\,\texttt{concernsObject}.\texttt{Container}\sqcap\\
+&\quad{=1}\,\texttt{concernsQuality}.\texttt{Containment}\sqcap\\
+&\quad\exists\,\texttt{hasInitialValue}.\texttt{NumericCapacityRegion}\sqcap\\
+&\quad\exists\,\texttt{hasResultingValue}.\texttt{NumericCapacityRegion}).
+\end{aligned}
+\label{eq:storegraspable}
+\end{equation}
+}
+%
+The restrictions distinguish spatial relocation from capacity consumption
+and from the transfer of the persistent pose dependency. In particular,
+the capacity transition uses \texttt{RegionChangeAlignment} with the
+container's \texttt{Containment} quality and numeric Regions, while
+the spatial transition concerns the cargo's \texttt{Pose}.
+%
+The DL restrictions do not enforce the identity of the container across
+the reachability, pose, capacity and binding descriptions, nor do they
+ensure that the required and negated grasp bindings refer to the same
+individual. Moreover, qualified cardinalities do not impose a closed-world
+interpretation of the participating individuals. These dependencies are
+made explicit by the following production-rule schema.
+%
+Let $a$ have embodiment $e$, with grasping-reference part $b_g$ bearing
+capability $g$ and pose $q_g$, and navigation-reference part $b_n$ bearing
+capability $n$ and pose $q_n$. A navigation location $l$ has pose $q_l$
+with Region $v_s$ and bears reachability disposition $r$ connecting it
+to container $k$. The container has pose $q_k$ with Region $v_k$ and
+containment quality $c$. The target object $o$ has pose $q_o$ with
+Region $v_o$. The target and container must be distinct.
+%
+We extend the notation of Eqs.~\ref{eq:grounding-shorthand} and
+\ref{eq:alignment-shorthand} with the following pattern:
+{\footnotesize
+\begin{equation}
+\begin{aligned}
+\mathsf{Cont}(k,q_k,v_k,c)\equiv{}&\mathsf{Obj}(k,q_k,v_k)\\
+&{}\land H(k,c)\land\mathit{Containment}(c).
+\end{aligned}
+\label{eq:store-shorthand}
+\end{equation}
+}
+Let $v_E$ and $v_F$ denote container-specific numeric capacity regions
+representing the empty and occupied configurations, respectively. We
+introduce the following shorthand for their quantitative interpretation:
+{\footnotesize
+\begin{equation}
+\begin{aligned}
+\mathsf{Cap}(v,A,M)\equiv{}&\mathit{NumericCapacityRegion}(v)\\
+&{}\land\mathit{hasCapacity}(v,A)\\
+&{}\land\mathit{hasCapacityMax}(v,M).
+\end{aligned}
+\label{eq:store-numeric-capacity}
+\end{equation}
+}
+The contextual capacity profile includes empty, full, and declared
+intermediate Regions for the same containment quality. We write
+$\mathsf{Profile}(c,v)$ for membership in this profile.
+%
+All antecedent variables are universally quantified. The following rule follows the prospective grounding interpretation of
+\texttt{PlaceGraspable}. In particular, it does not require the robot to
+be at $v_s$, the target to be held, or the container to be empty at
+inference time. These are execution conditions represented by the
+materialized alignments. This distinction allows the planning model to
+include storing operations enabled by preceding navigation and grasping
+operations.
+{\footnotesize
+\begin{equation}
+\begin{aligned}
+&\mathit{EmbodiedAgent}(a)\land\mathit{hasConstituent}(a,e)\\
+&{}\land\mathit{RobotEmbodiment}(e)\\
+&{}\land\mathsf{GraspPart}(e,b_g,h_g,g,q_g)\\
+&{}\land\mathsf{NavPart}(e,b_n,h_n,n,q_n)\\
+&{}\land\mathsf{Reach}(l,r,k)\land\mathsf{Loc}(l,q_l,v_s)\\
+&{}\land\mathsf{Cont}(k,q_k,v_k,c)\\
+&{}\land\mathsf{Profile}(c,v_i)\land\mathsf{Profile}(c,v_f)\\
+&{}\land\mathsf{Cap}(v_i,A,M)\land\mathsf{Cap}(v_f,A-d,M)\\
+&{}\land 0<d\leq A\leq M\\
+&{}\land\mathit{Demand}(o,d)\land\mathit{InteractingObject}(o)
+ \land H(o,q_o)\land\mathit{Pose}(q_o)\\
+&{}\land o\neq k\land q_o\neq q_k\\
+&\quad\longrightarrow\exists s,u,v,w,t,j,z\;\bigl[\\
+&\qquad\mathit{StoreGraspable}(s)\land\mathit{canBePerformedBy}(s,a)\\
+&\qquad{}\land\mathit{hasTarget}(s,o)\\
+&\qquad{}\land\mathit{hasPreconditionOn}(s,q_n)\\
+&\qquad{}\land\mathit{hasPreconditionOn}(s,q_o)\\
+&\qquad{}\land\mathit{hasPreconditionOn}(s,q_k)\\
+&\qquad{}\land\mathit{hasPreconditionOn}(s,c)\\
+&\qquad{}\land\mathit{hasEffectOn}(s,q_o)\land\mathit{hasEffectOn}(s,c)\\
+&\qquad{}\land\mathit{requiresAlignment}(s,u)\\
+&\qquad{}\land\mathsf{Guard}(u,b_n,q_n,v_s)\\
+&\qquad{}\land\mathit{requiresAlignment}(s,v)\\
+&\qquad{}\land\mathit{negatesAlignment}(s,v)\\
+&\qquad{}\land\mathsf{Binding}(v,b_g,o,q_g,q_o,v_s)\\
+&\qquad{}\land\mathit{requiresAlignment}(s,w)\\
+&\qquad{}\land\mathsf{Guard}(w,k,c,v_i)\\
+&\qquad{}\land\mathit{assertsAlignment}(s,t)\\
+&\qquad{}\land\mathsf{Binding}(t,k,o,q_k,q_o,v_k)\\
+&\qquad{}\land\mathit{assertsAlignment}(s,j)\\
+&\qquad{}\land\mathsf{Change}(j,o,q_o,v_s,v_k)\\
+&\qquad{}\land\mathit{assertsAlignment}(s,z)\\
+&\qquad{}\land\mathsf{Change}(z,k,c,v_i,v_f)\bigr].
+\end{aligned}
+\label{eq:storegraspable-rule}
+\end{equation}
+}
+%
+The rule materializes a function and six alignment descriptions. The
+navigation guard $u$ refers to the same navigation location whose
+reachability disposition connects to $k$. The grasp binding $v$ uses
+exactly the grasping-reference part and target pose identified in the
+antecedent. Its simultaneous association through
+\texttt{requiresAlignment} and \texttt{negatesAlignment} expresses the
+requirement and subsequent release of the same grasp dependency.
+The numeric comparison in the antecedent filters the candidate pair
+$(o,k)$ using the maximum capacity, independently of current occupancy.
+In particular, an object with $d>M$ cannot trigger this rule for $k$.
+The capacity guard $w$ requires the initial Region $v_i$ of the same
+containment quality $c$ that $z$ changes to $v_f$. The two Regions encode
+$A$ and $A-d$. The rule grounds each such transition over the profile,
+including transitions enabled after a prior Store.
+%
+The asserted binding $t$ replaces the grasp dependency with a spatial
+dependency between the target and its container. The pose transition
+$j$ relocates the target to the symbolic reference region of the
+container; it does not imply equality of their geometric poses. The
+shared variables $k$, $q_k$, $q_o$ and $c$ preserve the individual-level
+correspondences across these descriptions. No new direct reachability
+assertion for the stored object is generated: unlike placing on a
+supporting surface, storing does not by itself establish that the object
+is independently accessible. Any retrieval operation must characterize
+its own accessibility conditions.
+
+
+
+The inferred binding descriptions do not assert active dependencies in
+the factual state. As for placing, the required binding must be matched
+against the active execution-state relation, rather than merely against
+another prospective alignment individual. Its identity as a condition
+is determined by the participating objects and qualities, not by the
+fresh identifier of the alignment description. The regional annotations
+of the bindings follow the convention of the preceding rules; persistent
+binding identity must not depend on an obsolete spatial region after
+navigation. The intended direction of the new dependency is from the
+container pose to the stored-object pose. The current unordered
+\texttt{concernsQuality} pattern does not independently encode this
+direction; explicit reference/dependent properties would strengthen
+its machine-readable interpretation.
+%
+The spatial change starts at $v_s$, the Region required by the grasp
+binding. This preserves the execution-time dependency on the held pose
+when the object is transported before storing. The
+container's reachability and pose must remain valid at execution time.
+If containers can themselves be stored, additional constraints must
+exclude cyclic containment dependencies; $o\neq k$ excludes only
+self-containment.
+
+
+An execution-restricted variant of the rule can additionally match
+$R(q_n,v_s)$, $R(c,v_i)$ and an active grasp binding between $b_g$ and
+$o$. This variant identifies immediately applicable operations rather
+than prospective planning opportunities. The active-binding predicate
+requires an explicit execution-state representation and cannot be
+inferred from the existence of a \texttt{QualityBindingAlignment} alone.
+Neither variant modifies factual \texttt{hasRegion} associations or
+activates/deactivates bindings during inference. Those updates must be
+performed consistently after successful execution, including the
+capacity update and transfer of the spatial dependency.
+%
+As in the previous rules, existential variables denote fresh contextual
+individuals, implementable through the individual-generation mechanism
+of the production-rule engine. The rule is a semantic specification,
+not a claim of OWL consistency or executable Jena validation. Its
+shared variables constrain the materialized graph pattern beyond the
+DL restrictions, while execution-state invariants and ontology
+consistency remain separate validation requirements.
+%
+The abstraction and compilation stages must preserve the admissible
+object--container pairs established by the numeric comparison. Otherwise,
+generalizing the grounded functions into a typed schema could reintroduce
+oversized objects through unrestricted parameter substitutions. For
+example, a numeric PDDL compilation can retain a static predicate
+$\mathit{fits}(o,k)$ derived from the successful comparisons, together
+with numeric fluents for maximum and available capacity. The dynamic
+precondition is $A_k\geq d_o$, and the effect decrements $A_k$ by $d_o$.
+
+
+
+\begin{figure}[ht]
+    \centering
+    \resizebox{\linewidth}{!}{%
+    \begin{tikzpicture}[x=1.38cm,y=1cm]
+      \node[kg heading] at (-6.1,4.0) {Asserted context};
+      \node[kg fact] (nav) at (-4.55,3.05) {Navigation Region $v_s$\\Disposition $r$};
+      \node[kg fact] (box) at (-.6,3.05) {Container $k$\\Pose $q_k$ at $v_k$};
+      \node[kg fact] (profile) at (4.1,3.05)
+        {Containment $c$\\Profile Regions: $v_i$ at $A$, $v_f$ at $A-d$};
+      \node[kg fact] (cargo) at (-.6,1.85) {Cargo $o$\\Pose $q_o$, demand $d$};
+      \node[kg fact] at (-4.55,1.85) {Reference parts\\$b_n$ with $q_n$, $b_g$ with $q_g$};
+      \node[kg label] at (4.1,1.85) {Rule check: $0<d\leq A\leq M$};
+      \draw[kg edge] (nav) -- node[kg label,above=4pt]{connects} (box);
+      \draw[kg edge] (box) -- node[kg label,above=4pt]{hasQuality} (profile);
+      \draw[gray!45] (-6.1,1.18) -- (6.3,1.18);
+      \node[kg heading] at (-6.1,.85) {Inferred description};
+      \node[kg inferred] (store) at (0,-1.28) {$s$: StoreGraspable\\Target $o$};
+      \node[kg inferred] (navguard) at (-4.55,-.05) {RegionGuardAlignment\\$q_n$ at $v_s$};
+      \node[kg inferred] (grasp) at (-4.55,-1.28)
+        {QualityBindingAlignment\\gripper $q_g$ and cargo $q_o$};
+      \node[kg inferred] (capguard) at (-4.55,-2.51)
+        {RegionGuardAlignment\\containment $c$ at $v_i$};
+      \node[kg inferred] (stored) at (4.55,-.05)
+        {QualityBindingAlignment\\container $q_k$ and cargo $q_o$};
+      \node[kg inferred] (posechange) at (4.55,-1.28)
+        {RegionChangeAlignment\\cargo pose $q_o$: $v_s\to v_k$};
+      \node[kg inferred] (capchange) at (4.55,-2.51)
+        {RegionChangeAlignment\\containment $c$: $v_i\to v_f$};
+      \draw[kg edge] (store.north west) -- node[kg label,above,sloped]{requires} (navguard.east);
+      \draw[kg edge] (store.west) -- node[kg label,above=4pt]{requires and negates} (grasp.east);
+      \draw[kg edge] (store.south west) -- node[kg label,below,sloped]{requires} (capguard.east);
+      \draw[kg edge] (store.north east) -- node[kg label,above,sloped]{asserts} (stored.west);
+      \draw[kg edge] (store.east) -- node[kg label,above=4pt]{asserts} (posechange.west);
+      \draw[kg edge] (store.south east) -- node[kg label,below,sloped]{asserts} (capchange.west);
+    \end{tikzpicture}}
+    \caption{Knowledge-graph manipulation associated with the grounding of the \texttt{StoreGraspable} function. The upper panel illustrates the contextual knowledge and individual-level constraints evaluated by the production rule, including the robot's navigation and grasping capabilities, the reachability of the destination container, and the quantitative compatibility between the target object's containment demand and the container's maximum capacity. The lower panel shows the inferred function and its associated alignment individuals, which characterize the required navigation configuration and available capacity, remove the grasping dependency, establish a persistent spatial dependency between the stored object and its container, and reflect the resulting changes to the object's pose and available containment capacity. The inferred alignments describe prospective state transitions without modifying the factual knowledge representing the current state.}
+    \label{fig:kg-storegraspable}
+\end{figure}
+
+
+%
+%
+%
+\subsection{Context-bounded Action-space Inference}
+\label{sec:context-action-abstraction}
+%
+The ontological model defines the agent's theory of functions, capabilities, and environmental entities. Its contextual instantiation, however, depends on the available embodiment, the entities known to the agent, and their properties and relationships. Rather than translating the entire ontology into a planning domain, the architecture exploits contextual knowledge to infer the functions that are potentially realizable in the considered environment and to abstract their operational semantics into reusable schemas.
+%
+This process supports the \emph{minimality principle}: the behavioral vocabulary and the expressivity of the decision model should be sufficient for the problem at hand without introducing unnecessary representational complexity. Contextual admissibility, goal relevance, and the expressivity required to represent the selected behaviors are nevertheless distinct considerations. Context-bounded inference restricts the candidate behavioral space but does not, by itself, guarantee goal relevance, completeness, or global minimality.
+
+
+
+The TBox characterizes the admissible participants and alignment structures of functions, whereas production rules identify the particular individuals that jointly satisfy these constraints in the contextual graph. Shared variables in the rules establish individual-level dependencies that cannot be guaranteed by the DL restrictions alone. Rule application materializes function and alignment individuals describing prospective operations without modifying the factual state represented through the Object--Quality--Region pattern.
+%
+In particular, contextual admissibility must be distinguished from immediate executability. Structural conditions identify potential operational opportunities, while dynamic conditions describe the configurations in which these opportunities can be realized. For example, the \texttt{MoveTo} rule identifies connected navigation locations and the corresponding navigation-reference Pose, independently of whether the robot currently occupies the source Region. The required alignment specifies the configuration to be established before execution. Similarly, \texttt{PickGraspable} and \texttt{PlaceGraspable} describe the establishment and termination of grasping dependencies, respectively.
+%
+The \texttt{StoreGraspable} function further illustrates how quantitative knowledge contributes to contextual grounding. Given an object $o$ with containment demand $d_o$ and a container $k$ with maximum capacity $M_k$, the compatibility condition
+\begin{equation}
+  0 < d_o \leq M_k
+\end{equation}
+restricts the object--container combinations for which a storing function is materialized. An oversized object is thus excluded from storing opportunities for that container, although other manipulation functions may remain available. By contrast, the availability of the container's capacity and the grasping and navigation configurations are dynamic requirements. A capacity alignment requires a Region with sufficient capacity and projects a decrease equal to demand. The quantitative compatibility test therefore restricts the candidate action space independently of the current occupancy of the container.
+%
+This distinction allows prospective functions to participate in multi-step plans whose intermediate states establish their required alignments. It also requires care when grounding rules inspect dynamic assertions: opportunities enabled only in successor states must either be represented through generalized conditions or recovered through subsequent inference. The inferred set is consequently bounded by the available contextual knowledge and the coverage of the production rules.
+
+
+
+
+The abstraction process partitions the materialized function individuals by function type and groups groundings that exhibit compatible typed relational patterns. The patterns include participant roles such as \texttt{canBePerformedBy}, \texttt{hasTarget}, \texttt{requiresCapability}, \texttt{hasPreconditionOn}, and \texttt{hasEffectOn}, together with the associated alignment subgraphs. Contextual individuals are replaced by typed variables while preserving their explicitly recorded identities across the different parts of the pattern.
+%
+Let $\mathcal{F}_T$ denote the set of materialized function individuals of type $T$. For each $f\in\mathcal{F}_T$, the extracted signature is characterized as
+\begin{equation}
+ \sigma(f)=\langle T,\mathcal{R}_f,\mathcal{T}_f\rangle,
+ \label{eq:function-signature}
+\end{equation}
+where $\mathcal{R}_f$ denotes the retained relational structure and $\mathcal{T}_f$ assigns ontological types to its participants. Groundings are grouped according to the equivalence
+\begin{equation}
+ f_i\equiv_\sigma f_j
+ \quad\Longleftrightarrow\quad
+ K(\sigma(f_i))=K(\sigma(f_j)),
+ \label{eq:signature-equivalence}
+\end{equation}
+where $K$ is the serialized structural key after variable assignment and
+sorting of roles and conditions. The extractor preserves repeated
+participant identities within each signature. For indistinguishable
+ordering fingerprints, it breaks ties using resource identifiers, so
+equality of keys should not be read as a general graph-isomorphism test.
+A Function type can consequently yield multiple schemas under different
+relational patterns.
+%
+The alignment associations distinguish required conditions (\texttt{requiresAlignment}), prospective assertions (\texttt{assertsAlignment}), and prospective invalidations (\texttt{negatesAlignment}). Their specialized types determine the structure of the corresponding semantic patterns. For example, a grounded Region change associated with a function $f$ can be summarized as
+\begin{equation}
+ \phi_{\mathrm{RC}}(f)=\langle o,q,r_i,r_f\rangle,
+ \label{eq:rc-abstraction}
+\end{equation}
+where $o$ is the affected object, $q$ its individual quality, and $r_i$ and $r_f$ its initial and resulting Regions (one such tuple is extracted for each Region change). The same variable substitution is applied throughout the function and its alignments. Thus, a guard and a change concerning the same quality and initial Region retain these shared parameters in the abstract schema.
+%
+The resulting patterns are not restricted to symbolic spatial transitions. Quality bindings describe persistent dependencies, connectivity alignments describe relational assertions, and numeric capacity Regions describe quantitative conditions and transitions. In particular, the storing function combines the invalidation of a grasping dependency with the establishment of a containment dependency and a change in available capacity. These structures must remain distinguishable in the intermediate representation, independently of how they are subsequently expressed by a planner.
+%
+For each group, the information required by the intermediate schema can be characterized as
+\begin{equation}
+ A_\sigma=\langle T,V_\sigma,C_\sigma,
+ P_\sigma,E^+_\sigma,E^-_\sigma\rangle,
+ \label{eq:abstract-function-schema}
+\end{equation}
+where $V_\sigma$ denotes the typed parameters, $C_\sigma$ the constraints on their admissible combinations, $P_\sigma$ the required condition patterns, and $E^+_\sigma$ and $E^-_\sigma$ the asserted and negated effect patterns. These effect patterns describe semantic alignments, not necessarily propositional add and delete lists.
+%
+The current JSON records Function types, typed parameters and their roles,
+alignment constraints, Region-valued state conditions and effects, numeric
+Store checks, and the number of contributing groundings. A separate export
+describes the constituent tasks, delivery goals, and primitive Function
+references. These records expose candidate bindings and transitions.
+The compiler still needs to reconstruct contextual relations that are
+absent from an individual signature, such as the reachability graph or
+the identity of the bearer of each bound quality.
+
+
+
+
+Abstraction must not reintroduce combinations excluded during grounding. For example, the types of the source and destination Regions of \texttt{MoveTo} do not encode the connectivity of their corresponding navigation locations. Likewise, the types of a stored object and its container do not encode their quantitative compatibility. A type-correct substitution may therefore violate the conditions that justified the original function inference.
+%
+Such dependencies must be retained in $C_\sigma$, recovered from the contextual graph, or represented by admissible substitutions derived from the grounding process. Static constraints can restrict lifted instantiation, whereas dynamic constraints must remain conditions evaluated against the evolving state. Retaining only the initially observed substitutions may be overly restrictive when those substitutions depend on mutable facts. Furthermore, the correspondence between quality bearers and their qualities, and the direction and persistence of quality bindings, must be preserved or explicitly reconstructed to interpret their operational consequences.
+%
+The abstraction thus provides a planner-independent semantic interface rather than a complete decision model. The subsequent stage uses the contextual vocabulary, factual state, goal conditions, and representational requirements of the inferred functions to select and construct a suitable planning model. The binding to planning semantics, discussed in Section~\ref{sec:up}, establishes the decision-level representation and interprets the retained conditions and effects while preserving contextual admissibility. This separation allows compositional ontological reasoning to remain independent of the selected planning formalism and makes the semantic obligations of the compilation explicit.
+
+
+%
+%
+%
+\subsection{From Functions to Tasks and Planning Skills}
+\label{sec:task-reasoning}
+
+The model reuses the distinction in SOHO~\cite{soho} between a
+\texttt{Function}, which specifies a primitive state transition, and a
+production task, which organizes constituent operations. Embodiment
+capabilities constrain the grounding of functions. Planning methods describe
+the expressivity required to reason about the resulting task alternatives.
+The following axioms summarize the local task and goal specializations. We
+abbreviate \texttt{hasConstituent} by $H_c$, \texttt{hasTarget} by $T$,
+\texttt{hasDestination} by $D$, and \texttt{requiresReasoning} by $R$.
+Let $I$ denote \texttt{InteractingObject} and
+$B=I\sqcap\exists\,\texttt{hasQuality}.\texttt{Containment}$.
+\begin{equation}
+\begin{aligned}
+ P_I &= \texttt{PickGraspable}\sqcap\exists\,T.I,\\
+ L_I &= \texttt{PlaceGraspable}\sqcap\exists\,T.I,\\
+ L_B &= \texttt{PlaceGraspable}\sqcap\exists\,T.B,\\
+ S_I &= \texttt{StoreGraspable}\sqcap\exists\,T.I,\\
+ M &= \texttt{SimpleTask}\sqcap\exists\,R.\texttt{PlanningMethod}\\
+   &\quad\sqcap({=1}\,T.I)\sqcap({=1}\,D.\texttt{ProductionObject}).
+\end{aligned}
+\end{equation}
+\begin{equation}
+\begin{aligned}
+ \texttt{AtomicPickPlace} &\sqsubseteq
+ M\sqcap({=1}\,H_c.P_I)\sqcap({=1}\,H_c.L_I),\\
+ \texttt{CompoundPickPlace} &\sqsubseteq
+ M\sqcap({=1}\,H_c.P_I)\sqcap({=1}\,H_c.S_I)\\
+ &\quad\sqcap({=1}\,H_c.L_B)\sqcap({=1}\,H_c.B).
+\end{aligned}
+\label{eq:pick-place-methods}
+\end{equation}
+\begin{equation}
+\begin{aligned}
+ \texttt{PickPlaceGraspable} &\sqsubseteq
+ \texttt{DisjunctiveComplexTask}\sqcap\exists\,R.\texttt{PlanningMethod}\\
+ &\quad\sqcap\exists\,H_c.(\texttt{AtomicPickPlace}\sqcup
+                             \texttt{CompoundPickPlace}),\\
+ \texttt{ClearObject} &\sqsubseteq
+ \texttt{ProductionGoal}\sqcap\exists\,R.\texttt{PlanningMethod}\\
+ &\quad\sqcap({=1}\,H_c.\texttt{PickPlaceGraspable}),\\
+ \texttt{ClearTable} &\sqsubseteq
+ \texttt{ProductionGoal}\sqcap\exists\,R.\texttt{PlanningMethod}\\
+ &\quad\sqcap({\geq1}\,H_c.\texttt{PickPlaceGraspable}).
+\end{aligned}
+\label{eq:pick-place-goals}
+\end{equation}
+Qualified cardinality specifies the role and type of a constituent. The
+identity of the picked and placed object in the direct method, the identity
+of the stored cargo, and the identity of the placed box in the compound
+method are established by the contextual joins below. In particular,
+a ClearTable's source table identifies its inventory, while its delivery
+targets are the interacting objects on that table.
+
+\paragraph{Contextual production rules.}
+We write $\mathsf{Pick}(p,a,o,u)$ for a grounded pick. Similarly,
+$\mathsf{Store}(s,a,o,b,v)$ and $\mathsf{Place}(l,a,o,v,z)$ denote functions with
+agent $a$, target $o$, required robot Region $u$ or $v$, and, for Store,
+container $b$. Place also identifies a placement site $z$.
+$\mathsf{Dest}(z,d)$ selects a site for requested destination object $d$,
+either directly or via an asserted site-to-table link.
+$\mathsf{Path}_a(u,v)$ is reflexive on the required action Regions and
+is closed under composition of grounded MoveTo transitions for $a$.
+It provides a reachability check during grounding. The planner can
+insert navigation steps in the resulting plan.
+
+\begin{equation}
+\begin{aligned}
+ &\mathsf{Pick}(p,a,o,u)\land\mathsf{Place}(l,a,o,v,z)\\
+ &\land\mathsf{Path}_a(u,v)\land\mathsf{Dest}(z,d)\\
+ &\longrightarrow\exists m\,[\mathsf{Atomic}(m,o,d,z;p,l)
+                             \land R(m,\mathsf{classical})],\\[2pt]
+ &\mathsf{Pick}(p,a,o,u)\land\mathsf{Store}(s,a,o,b,v)\\
+ &\land B(b)\land\mathsf{Place}(l,a,b,w,z)
+       \land\mathsf{Path}_a(u,v)\\
+ &\land\mathsf{Path}_a(v,w)\land\mathsf{Dest}(z,d)\\
+ &\longrightarrow\exists m\,[\mathsf{Compound}(m,o,b,d,z;p,s,l)
+                             \land R(m,\mathsf{numeric})].
+\end{aligned}
+\label{eq:context-task-rules}
+\end{equation}
+The head shorthands assert the method type, target, destination,
+placement site, and constituent identifiers. The ordered step relations
+distinguish the cargo Pick and Store from the final box Place. Store
+grounding has already checked that the selected transition consumes the
+cargo demand. The box pickup remains a planner decision. Compatible Store
+groundings for distinct cargo can be combined before transporting the box
+when the resulting capacity Region of one matches the initial Region of
+the next. Each inferred method is an individual candidate, rather than a
+claim that all candidate steps can execute together.
+
+For each cargo and placement site, all supported methods are attached to a
+single \texttt{PickPlaceGraspable} individual. A ClearObject candidate links
+to that task. For ClearTable, an explicit finite ABox list supplies the
+table's complete inventory. The Jena rules check coverage recursively:
+\begin{equation}
+\begin{aligned}
+ \mathsf{Dest}(z,d)&\longrightarrow\mathsf{Covered}(\mathrm{nil},z),\\
+ \mathsf{Cons}(L,o,L')\land\mathsf{Covered}(L',z)
+ &\land\mathsf{Task}(t,o,z)
+ \longrightarrow\mathsf{Covered}(L,z).
+\end{aligned}
+\end{equation}
+A nonempty covered roster at a source table different from the destination
+produces a ClearTable grounding that links one disjunctive task per inventory
+member. The closed roster is explicit application data. Open-world absence
+of a relation does not establish that the roster is complete.
+
+\paragraph{Planning-method inference and export.}
+The method rules associate direct methods with classical planning and
+propagate the Store function's numeric requirement to each compound method.
+Jena propagates the associated requirements from methods to the disjunctive
+task and from tasks to the goal. The export reports both the strongest
+available requirement and the least formalism offered by the decomposition:
+it uses the minimum across alternatives and the maximum across mandatory
+subtasks under $\mathsf{classical}<\mathsf{numeric}$. A goal with a classical
+method and a numeric option can therefore retain its classical minimum. This
+is a structural assessment of the candidate decomposition. It does not
+solve the global resource allocation or planning problem.
+
+The abstraction API exports typed primitive action signatures and their
+groundings. The task-planning API exports constituent identifiers,
+ordered primitive steps, grounded targets and destinations, and the
+planning-method summary. Both exports retain references to the same
+inference snapshot. Ordered methods, alternatives, and mandatory tasks
+supply an intermediate decomposition for HTN compilation. For flat PDDL,
+the primitive operators and grounded delivery conditions supply domain and
+problem inputs. A behavior-tree compiler can use the order and alternatives
+to generate sequences and guarded fallbacks after planning; execution
+adapters and recovery policies remain separate.
+\section{Plan-based Control through Unified Planning Framework}
+\label{sec:up}
+%
+The ontology-driven grounding and abstraction processes provide a shared
+intermediate representation for action-based planning, timeline-based
+planning, and execution supervision. The four function types
+\texttt{MoveTo}, \texttt{PickGraspable}, \texttt{PlaceGraspable}, and
+\texttt{StoreGraspable} describe symbolic spatial transitions, persistent
+bindings, and quantitative resource changes. The exports also contain
+grounded tasks, alternatives, and delivery goals. We use numeric PDDL to
+illustrate a compilation policy suitable for an action-based planner
+accessed through the Unified Planning framework. The counts for the
+current implementation are reported in Section~\ref{sec:assessment-functionalities}.
+%
+\subsection{Compiling Knowledge into Action-based Semantics}
+%
+Compilation defines a decision-level vocabulary, maps it to the contextual
+graph, and selects a state abstraction that preserves the operational
+meaning of the inferred functions. Numeric PDDL illustrates the additional
+policies needed to turn the extracted data into a planning model.
+%
+The proposed compilation comprises four steps: (i) extraction of the contextual vocabulary and relevant factual relationships; (ii) projection of the ontological entities onto decision-level symbols; (iii) interpretation of alignment patterns as planning conditions and effects; and (iv) generation and validation of the domain and problem descriptions. The first two steps establish a common vocabulary for the representation of actions, initial state and goals. Although illustrated with PDDL, this vocabulary is independent of the concrete planning syntax.
+%
+The compiler reads the asserted ABox for the initial state, the Function
+schemas for typed operators, and their groundings for admissible contextual
+bindings. It selects a ProductionGoal and follows its task decomposition to
+the constituent Function identifiers in the same inference snapshot. The
+goal's delivered-object list and destination determine the projected goal
+conditions. In a flat action model, ordering and alternatives guide
+compilation and plan search; they do not themselves become primitive
+operators. Prospective alignment conclusions describe successor states in
+the planner. The asserted capacity and other ABox facts remain intact.
+
+
+%
+%
+%
+\paragraph{Contextual vocabulary extraction.}
+Let $\mathcal{A}$ denote the set of extracted function schemas and $V_\sigma$ the typed parameters of a schema $\sigma$. The parameter types identify an initial set of planning-relevant ontological classes:
+\begin{equation}
+ \mathcal{T}_P=\bigcup_{\sigma\in\mathcal{A}}
+ \{\operatorname{type}(v)\mid v\in V_\sigma\}.
+\end{equation}
+For each class $T\in\mathcal{T}_P$, candidate symbols are obtained from the contextual knowledge graph $\mathcal{K}$:
+\begin{equation}
+ \mathcal{O}_P(T)=\{x\in\operatorname{Ind}(\mathcal{K})\mid
+ \mathcal{K}\models T(x)\}.
+\end{equation}
+Here $\operatorname{Ind}(\mathcal{K})$ denotes the named contextual individuals, rather than anonymous existential witnesses. The extraction is extended with entities required by the goal, initial state and structural constraints. In practice, the \texttt{typeUri} field of each JSON parameter provides the class identifier used to query the inferred graph. For example, the following SPARQL template retrieves individuals compatible with selected parameter types (namespace declarations are omitted).
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,breaklines=true]
+SELECT DISTINCT ?individual ?type WHERE {
+  VALUES ?type {
+    mc:RobotEmbodiment mc:InteractingObject
+    mc:RobotPart mc:Pose
+    mc:SymbolicSpatialRegion
+    mc:Containment mc:NumericCapacityRegion
+  }
+  ?individual rdf:type/rdfs:subClassOf* ?type .
+  FILTER(isIRI(?individual))
+}
+\end{lstlisting}
+The actual VALUES clause is generated from the schemas, and the query is evaluated over a graph exposing the relevant class and property entailments. The extension to storing additionally requires the containment qualities, numeric capacity regions and associated numerical metadata. Numeric literals are extracted as values, not as planning objects.
+%
+The DOLCE Object--Quality--Region pattern provides a complementary, object-centred extraction mechanism. For example, the following query retrieves physical objects, their individual qualities and known values:
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,breaklines=true]
+SELECT DISTINCT ?o ?q ?qt ?r WHERE {
+  ?o rdf:type/rdfs:subClassOf* dul:PhysicalObject .
+  ?o dul:hasQuality ?q .
+  ?q rdf:type ?qt .
+  OPTIONAL { ?q dul:hasRegion ?r . }
+}
+\end{lstlisting}
+This extraction must be complemented by agent--embodiment associations, part and role relationships, reachability paths and other relevant contextual facts. Restricting the vocabulary to physical objects alone would omit qualities, regions and dispositions that participate in the inferred schemas. Conversely, extracting every physical object and every associated quality need not be useful for the current decision problem. A hybrid, schema- and goal-driven extraction therefore supports the minimality principle without claiming a provably minimal vocabulary.
+
+%\paragraph{Projection onto decision-level entities.}
+The granularity required for compositional semantic reasoning need not coincide with the granularity required for planning. The \texttt{hasPart} structure of a robot embodiment enables reasoning about capabilities and qualities borne by individual components. In particular, the roles \texttt{NavigationReferencePart} and \texttt{GraspingReferencePart} identify the physical parts involved in navigation and manipulation. Once these dependencies have been resolved, a planning model may aggregate them into a single symbol representing the embodiment, provided the omitted distinctions do not affect the decisions to be made.
+%
+Let $e$ be an embodiment and $\rho$ an operational role. Define the contextual reference relation
+\begin{equation}
+\begin{aligned}
+ B_\rho(e)=\{(b,q)\mid {}&\mathcal K\models\mathsf{hasPart}(e,b),\\
+ &b\text{ bears role }\rho,\\
+ &\mathcal K\models\mathsf{hasQuality}(b,q),\\
+ &\mathcal K\models\mathsf{Pose}(q)\}.
+\end{aligned}
+\end{equation}
+When the navigation reference is unique, its pose value can be projected onto a predicate $\mathsf{at}(e,r)$. Likewise, a directed grasp binding between the selected grasping-reference pose and an object pose can be projected onto $\mathsf{holding}(e,o)$. The latter projection requires an explicit interpretation of binding direction and persistence. The embodiment symbol retains its URI and the mapping to the reference parts and qualities for execution and feedback. Agent identity can be omitted from action parameters only when the performer association is fixed and recoverable; otherwise it remains a decision variable.
+%
+For example, a query retrieving navigation reference poses is:
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,breaklines=true]
+SELECT DISTINCT ?e ?b ?q ?r WHERE {
+  ?e a mc:RobotEmbodiment ; dul:hasPart ?b .
+  ?b dul:hasRole ?role ; dul:hasQuality ?q .
+  ?role a mc:NavigationReferencePart .
+  ?q a mc:Pose ; dul:hasRegion ?r .
+}
+\end{lstlisting}
+Capability qualification is obtained from the corresponding grounded capability patterns, respecting the bearer specified by each rule (rather than assuming all capabilities belong directly to the embodiment). For example, the navigation capability in the current MoveTo schema and the role-bearing navigation part must be jointly compatible with the selected embodiment. Grasping qualification must similarly reflect the inferred grasping opportunities and their component-level requirements.
+%
+An illustrative projected vocabulary record is:
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,breaklines=true]
+{
+ "symbol": "mobipick",
+ "type": "robot",
+ "sourceIndividual": "ex:mobipick",
+ "references": {
+   "navigation": {"part": "ex:base",
+                  "pose": "ex:basePose"},
+   "grasping": {"part": "ex:gripper",
+                "pose": "ex:gripperPose"}
+ },
+ "qualifications": ["navigation", "grasping"]
+}
+\end{lstlisting}
+The identifiers are illustrative; the implementation should retain full URIs and collision-free planning symbols. Such a projection is appropriate for a single navigation reference and a single independently usable grasping resource. Multiple arms, interchangeable tools, independent component motions or capability changes may require separate resource symbols or additional state variables. Aggregation is thus a context-dependent compilation choice, not an ontological assertion that the embodiment and its parts are identical.
+
+%\paragraph{Alignment interpretation.}
+The JSON preserves typed parameters and their roles, with separate lists of
+scalar Region conditions and effects. The \texttt{alignmentConstraints}
+field also carries quality bindings and connectivity assertions.
+Table~\ref{tab:alignment-pddl-map} summarizes their embodiment-level projection.
+%
+A Region change assumes a single-valued symbolic state abstraction. The quality-bearer correspondence must be recovered from the graph because the current JSON lists the objects and qualities of a binding separately. Its Region-valued annotation can be omitted only if it is redundant under the chosen persistent-binding semantics; otherwise it must be represented explicitly. Similarly, a reachability disposition may be projected onto its owning navigation Region only when this projection preserves the relevant connectivity distinctions.
+
+\begin{table}[t]
+\centering\small
+\caption{Illustrative mapping of alignment patterns to projected planning semantics.}
+\label{tab:alignment-pddl-map}
+\begin{tabular}{@{}p{.43\linewidth}p{.49\linewidth}@{}}
+\toprule
+Alignment pattern & Planning interpretation \\
+\midrule
+Region guard (requires) & Test projected quality value. \\
+Region change (asserts) & Delete initial value; add resulting value. \\
+Quality binding (requires) & Test active grasp or containment relation. \\
+Quality binding (asserts/negates) & Add/delete the role-specific dependency. \\
+Connect assertion (asserts/negates) & Add/delete reachability relation. \\
+Numeric capacity guard & Require enough available capacity for the demand. \\
+Numeric capacity change & Decrease available capacity by the demand, or apply the explicit Region transition. \\
+Contextual demand comparison & Retain admissible object--container pairs. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+
+%
+%
+%
+\paragraph{Action model extraction.}
+The following PDDL fragments illustrate a compact decision-level vocabulary. The types are planning types, not a literal copy of the OWL hierarchy. Multiple ontological classifications can be represented by static predicates where necessary. Regions are represented as location symbols, while navigation and manipulation roles are distinguished by admissibility relations.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,breaklines=true]
+(:requirements :strips :typing :fluents)
+(:types robot location manipulable - object
+        container - manipulable)
+(:predicates
+ (navigation-capable ?r - robot)
+ (grasping-capable ?r - robot)
+ (at ?r - robot ?l - location)
+ (object-at ?o - manipulable ?l - location)
+ (holding ?r - robot ?o - manipulable)
+ (handempty ?r - robot)
+ (reachable ?l - location ?o - manipulable)
+ (move-ok ?r - robot ?s ?d - location)
+ (pick-ok ?r - robot ?o - manipulable
+          ?s ?p - location)
+ (place-ok ?r - robot ?o - manipulable
+           ?s ?d - location)
+ (contained-in ?o - manipulable ?k - container)
+ (fits ?o - manipulable ?k - container)
+ (store-ok ?r - robot ?o - manipulable
+           ?k - container ?s ?d - location))
+(:functions
+ (maximum-capacity ?k - container)
+ (available-capacity ?k - container)
+ (containment-demand ?o - manipulable))
+\end{lstlisting}
+The static admissibility predicates constrain parameter combinations supported by the structural knowledge. They must be reconstructed from the original rule bindings or equivalent structural queries; the grounding counts alone are insufficient. Dynamic guards must not be frozen into these predicates: in particular, current object reachability and current pose values may change during planning. For this illustrative application, destination containers are stationary and are not themselves manipulated by the four operators; the admissibility relations exclude them as targets. This restriction avoids unmodeled propagation through moving or nested containers. The projected model below assumes one gripper, a single relevant reachability disposition per navigation Region, and a carried-object abstraction in which a held object has no independent stationary location. These are additional compilation conventions requiring validation, not facts established by the JSON.
+
+%\paragraph{Compilation of navigation and manipulation.}
+The navigation guard and Region change of \texttt{MoveTo} are projected onto the embodiment location. The capability and structural admissibility conditions restrict the operator to supported navigation opportunities.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,breaklines=true]
+(:action move-to
+ :parameters (?r - robot ?s ?d - location)
+ :precondition (and (navigation-capable ?r)
+   (move-ok ?r ?s ?d) (at ?r ?s))
+ :effect (and (not (at ?r ?s)) (at ?r ?d)))
+\end{lstlisting}
+The move-ok extension excludes unsupported and self transitions. The grasping operator projects the object Region change and the asserted binding onto a carried state. It removes the reachability assertion associated with the source navigation Region.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,breaklines=true]
+(:action pick-graspable
+ :parameters (?r - robot ?o - manipulable
+              ?s ?p - location)
+ :precondition (and (grasping-capable ?r)
+   (pick-ok ?r ?o ?s ?p) (at ?r ?s)
+   (object-at ?o ?p) (reachable ?s ?o)
+   (handempty ?r))
+ :effect (and (not (object-at ?o ?p))
+   (holding ?r ?o) (not (handempty ?r))
+   (not (reachable ?s ?o))))
+\end{lstlisting}
+The original schema explicitly changes the object pose to the navigation Region. Here that value is represented implicitly by the holding relation and the embodiment location, rather than by a second independent object-at fact. This is valid only under an explicit symbolic co-location interpretation of the grasp dependency. The handempty condition is an additional resource constraint; the dynamic reachable precondition recovers a condition used by the grounding rule but not explicitly listed as a required alignment in the JSON.
+%
+Placing requires and terminates the same grasp binding, establishes a stationary object location and asserts reachability from the navigation Region:
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,breaklines=true]
+(:action place-graspable
+ :parameters (?r - robot ?o - manipulable
+              ?s ?d - location)
+ :precondition (and (grasping-capable ?r)
+   (place-ok ?r ?o ?s ?d) (at ?r ?s)
+   (holding ?r ?o))
+ :effect (and (not (holding ?r ?o))
+   (handempty ?r) (object-at ?o ?d)
+   (reachable ?s ?o)))
+\end{lstlisting}
+Under the carried-object abstraction, the initial object Region is implicit in the current embodiment Region. The place-ok relation must preserve destination compatibility and the original inequality between initial and resulting Regions under this interpretation. If the grasped object's symbolic Region is not determined by the embodiment location, this elimination of the initial Region parameter is not justified. The example also assumes that no other stale reachability assertions remain when an object is carried; otherwise additional effects or a richer reachability representation are necessary.
+
+%\paragraph{Compilation of storing and numeric capacity.}
+The storing function extends the placing pattern with a destination that is an interacting object bearing a containment quality. Its production rule identifies a container $k$, its pose and containment quality, a navigation Region $s$ from which it is reachable, and a target $o$ with positive containment demand $d_o$. The comparison $0<d_o\leq M_k$, where $M_k$ is the maximum capacity, is evaluated before grounding. The compiler must preserve this comparison and the identity of the container across the six alignments. In particular, the static predicate \texttt{fits} records the admitted pairs, while \texttt{store-ok} retains the joint structural constraints linking performer, target, container, navigation Region and container Region. Neither predicate encodes current occupancy or current grasp state.
+%
+The capacity profile includes empty, full, and declared intermediate
+Regions. The projected numeric fluent $A_k$ satisfies
+\begin{equation}
+ A_k\geq d_o,\qquad A_k'=A_k-d_o,
+ \label{eq:store-capacity-compilation}
+\end{equation}
+where the demand and maximum capacity are static during a planning episode.
+The initial available capacity is read from the asserted current Region.
+%
+The required and negated grasp binding maps to a test and deletion of \texttt{holding}. The asserted container binding maps to \texttt{contained-in}. Under the stationary-container abstraction, the spatial change is represented explicitly by \texttt{object-at} at the container Region. This predicate denotes symbolic location, not independent accessibility; the operator does not assert direct reachability of the stored object. The following lifted action combines these interpretations:
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,breaklines=true]
+(:action store-graspable
+ :parameters (?r - robot ?o - manipulable
+              ?k - container ?s ?d - location)
+ :precondition (and (grasping-capable ?r)
+   (store-ok ?r ?o ?k ?s ?d)
+   (fits ?o ?k) (at ?r ?s)
+   (holding ?r ?o) (reachable ?s ?k)
+   (object-at ?k ?d)
+   (> (containment-demand ?o) 0)
+   (<= (containment-demand ?o)
+       (maximum-capacity ?k))
+   (>= (available-capacity ?k)
+       (containment-demand ?o)))
+ :effect (and (not (holding ?r ?o))
+   (handempty ?r) (contained-in ?o ?k)
+   (object-at ?o ?d)
+   (decrease (available-capacity ?k) (containment-demand ?o))))
+\end{lstlisting}
+The structural relation excludes self-containment and incompatible reference
+qualities. The current container pose and reachability are checked dynamically.
+The initial target Region is determined by the grasp dependency. The maximum
+capacity test is redundant with a correctly constructed \texttt{fits} relation,
+while the available-capacity test remains necessary after earlier stores.
+The export supplies numeric checks, linked capacity Regions, and their
+grounded numeric values. A finite-state compiler can preserve the exact named
+Region pairs. A numeric compiler using subtraction must decide whether to admit
+additional amounts beyond that finite profile, and declare that choice explicitly.
+%
+The model assumes that grasping targets are independently accessible and that no stale reachability assertions remain for held or stored objects. In particular, the \texttt{pick-ok} relation must not be used to freeze current reachability. If other reachability assertions may survive storing, an explicit exclusion of contained objects or additional deletion effects are required. No retrieval operator is included in the considered function set: occupancy is irreversible within this planning episode. A future retrieval function would terminate the containment dependency and restore available capacity.
+%
+Although the ontology identifies \texttt{NumericPlanning} for storing, a
+finite named capacity profile can also be encoded with propositional
+capacity-state predicates and a transition table. Numeric PDDL retains the
+arithmetic explicitly and can avoid enumerating every permitted amount.
+
+
+%
+%
+%
+\paragraph{Task compilation.}
+%
+The atomic method for \texttt{PickPlaceGraspable} supplies a cargo
+Pick and a Place of the same cargo. A compound method supplies a cargo Pick,
+a Store into the selected box, and a Place targeting that box. Between these
+steps the planner must establish the required poses and grasp bindings.
+It can combine compatible stores before grasping and transporting the box.
+An HTN projection preserves these ordered methods and the alternative
+decompositions explicitly. In flat PDDL, the four Function schemas provide
+the operator vocabulary and the goal specifies delivery of the requested
+objects. The domain must recognize delivery via a container, for example
+through a predicate derived from containment and the container's placement,
+or through equivalent maintained effects. The illustrative
+\texttt{object-at} effect above is suitable for storage into a stationary
+container; transport of that container requires a projection that preserves
+the resulting location of its contents.
+
+
+%
+%
+%
+\paragraph{Problem generation, model soundness and validation.}
+%
+The same projection is applied to factual ABox assertions and goal conditions. The following illustrative problem fragment admits a relay of demand three into a container of maximum capacity ten, while excluding a screwdriver of demand twelve from storing. The screwdriver can still be placed on a manipulation surface.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,breaklines=true]
+(:objects
+ mobipick - robot
+ relay screwdriver - manipulable
+ box - container
+ nav1 nav2 table1 table2 - location)
+(:init
+ (navigation-capable mobipick)
+ (grasping-capable mobipick)
+ (at mobipick nav1) (handempty mobipick)
+ (object-at relay table1)
+ (object-at screwdriver table1)
+ (object-at box table2)
+ (reachable nav1 relay)
+ (reachable nav1 screwdriver)
+ (reachable nav2 box)
+ (move-ok mobipick nav1 nav2)
+ (move-ok mobipick nav2 nav1)
+ (pick-ok mobipick relay nav1 table1)
+ (pick-ok mobipick screwdriver nav1 table1)
+ (place-ok mobipick screwdriver nav2 table2)
+ (fits relay box)
+ (store-ok mobipick relay box nav2 table2)
+ (= (maximum-capacity box) 10)
+ (= (available-capacity box) 10)
+ (= (containment-demand relay) 3)
+ (= (containment-demand screwdriver) 12)
+ (= (containment-demand box) 15))
+(:goal (and (contained-in relay box)
+            (object-at screwdriver table2)))
+\end{lstlisting}
+The numeric values and symbols are illustrative. After the relay is
+stored, seven units remain available in the planning state. No
+\texttt{fits} or \texttt{store-ok} fact is generated for the oversized
+screwdriver, which can still be placed at the destination. The compiler
+must preserve this exclusion when lifting the grounded functions.
+%
+Prospective alignments are never inserted into the initial state as achieved facts. The closed-world interpretation of PDDL requires an explicit policy for unknown facts: absence of an OWL assertion does not entail its negation. In particular, \texttt{handempty} and the numeric empty-capacity value must be supported by known resource states. Goals involving effective Regions of carried objects require the same co-location interpretation used for action effects; containment goals must preserve the identity of the destination container rather than merely its Region.
+
+
+
+
+
+
+
+Let $\alpha$ map admissible semantic states to projected planning states and let $\gamma(a,s)$ identify the grounded semantic operations represented by a planning action instance $a$ in state $s$. For a deterministic transition abstraction, a soundness criterion is
+\begin{equation}
+\begin{aligned}
+ &\mathsf{Applicable}_P(a,\alpha(s))\ \Longrightarrow\\
+ &\exists f\in\gamma(a,s):\quad
+ \mathsf{Applicable}_{\mathcal K}(f,s)\ \land\\
+ &\qquad\alpha(T_{\mathcal K}(s,f))=T_P(\alpha(s),a).
+\end{aligned}
+\label{eq:compilation-soundness}
+\end{equation}
+Here $T_{\mathcal K}$ denotes an explicitly defined operational semantics for grounded functions, not OWL entailment itself. The criterion excludes spurious planning transitions. A complementary completeness criterion requires every relevant admissible semantic transition to have a corresponding planning transition. Conservative restrictions may preserve soundness while sacrificing completeness.
+%
+Aggregation introduces an additional obligation: semantic states mapped to the same planning state must agree on the applicability and projected outcomes of the represented decisions, or the compiler must retain the distinctions necessary to resolve them. For example, two different gripper configurations cannot safely be collapsed if they enable different grasping operations. Similarly, the carried-object abstraction must preserve the observable consequences of the binding during navigation, even though it does not explicitly update every component pose. The extracted schemas do not themselves specify this propagation semantics. For storing, the projection must additionally preserve the identity of the destination container, the numeric capacity profile and the distinction between spatial co-location and containment.
+%
+Validation should compare projected action instances with the structural
+grounding conditions and test sequences involving grasping, navigation,
+release, and storing. Numeric checks include exact fits, oversized objects,
+missing metadata, and successive stores with both sufficient and insufficient
+remaining capacity. Binding identity must survive the transition from
+grasping to containment. Retaining original substitutions and URI mappings
+supports traceability. If restricting operators to exported tuples excludes
+opportunities that arise in successor states, the compiler must either
+represent those opportunities through dynamic conditions or regenerate the
+model when the relevant context changes.
+%
+The evaluation verifies extraction of the contextual Functions and task
+decompositions. The embodiment-level projection and PDDL operators specify
+a compilation policy. Generation and validation of complete planner-ready
+models remain separate from the reported extraction results.
+
+
+\subsection{Compilation to Behavior Trees and Timeline-based models}
+\label{sec:bt-timeline-compilation}
+
+The same grounding links can support two further projections. A behavior
+tree specifies how actions are dispatched and monitored during execution.
+A timeline-based model specifies how tokens representing activities and
+state values can be scheduled together. The required alignments, effects,
+and identities are shared inputs, while each formalism requires additional
+policies about time or execution.
+
+\paragraph{Behavior trees.}
+An ordered method can be translated into a \texttt{Sequence}, and a
+disjunctive task into a \texttt{Fallback} over guarded method subtrees.
+These nodes follow their usual tick and status semantics.\footnote{See
+Colledanchise and Ögren, \emph{Behavior Trees in Robotics and AI: An
+Introduction}, \url{https://arxiv.org/abs/1709.00084}.}
+A ClearTable goal requires all selected deliveries. It can execute them in
+an order chosen by the planner. A parallel node is appropriate only where
+independence has been established, for example when deliveries do not
+compete for the same gripper or capacity resource.
+
+For each dispatched Function, the compiler binds the action leaf to a
+robot skill and turns required alignments into condition checks. A Store
+leaf checks the current navigation Region, the identity of the grasped
+cargo, the destination container, and its available capacity. Its success
+condition verifies the newly established containment binding and the
+release of the grasp. Projected effects can specify what to monitor, while
+state updates depend on observations or execution acknowledgements.
+
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,breaklines=true]
+Fallback
+  Condition: delivered(cargo, destination)
+  Sequence: direct method
+    Check direct method is applicable
+    Execute planned navigation, Pick, and Place of cargo
+    Verify delivery
+  Sequence: box-assisted method
+    Check box and remaining capacity
+    Execute planned cargo Pick and Store steps
+    Grasp and transport the loaded box; Place the box
+    Verify cargo delivery via the box
+\end{lstlisting}
+
+This is a schematic tree for a selected delivery. The planner supplies
+navigation and the box pickup, and can schedule additional compatible
+Store steps before the box moves. A method branch that fails after
+changing the world must trigger reconciliation or replanning before
+another branch starts. For example, a failed delivery check after a
+successful Store leaves the object in the box. Rechecking only the
+original preconditions would be insufficient. Guard timing, cancellation,
+and retry behavior therefore belong to the execution policy.
+
+\paragraph{Timeline-based planning.}
+For a timeline projection, define a state variable for each relevant
+navigation pose, grasping resource, object disposition, and container
+capacity. A token records a value and its validity interval. Transition
+functions constrain successive values on each timeline, and synchronization
+rules relate intervals across timelines.\footnote{See Bozzelli et al.,
+\emph{Timeline-based planning over dense temporal domains},
+\url{https://arxiv.org/abs/1809.03103}.}
+An activity token for a grounded Function provides the trigger for its
+required state tokens and effects. A Region guard induces a temporal
+condition on the corresponding state variable. A Region change selects
+adjacent state values at an effect boundary. A grasp or containment binding
+is represented by an interval-valued relation that persists until a
+transfer or release ends it.
+
+For example, consider a Store activity over $[s,e)$ with cargo $o$ and
+box $k$. Under an illustrative commit-on-completion convention, require
+the robot's navigation pose and the grasp of $o$ throughout $[s,e)$.
+Reserve the gripper and serialize capacity-changing activities on $k$.
+Synchronize the end at $e$ with the end of the grasp binding, the start of
+the containment binding, and the capacity transition
+\begin{equation}
+ \mathsf{Available}_k(A)\ \xrightarrow{\ e\ }\ 
+ \mathsf{Available}_k(A-d_o),
+ \qquad 0<d_o\leq A.
+\end{equation}
+A second Store can start from the resulting token if its demand fits.
+The capacity-2 fixture supplies the finite transitions $2\to1\to0$
+for two one-unit cargo items and $2\to0$ for the drill. These are allowed
+successors in the planning model. The initial capacity token comes from
+the asserted current Region.
+
+Ordered method steps induce precedence constraints on activity tokens.
+Alternative methods give disjunctive synchronizations, while a
+ClearTable goal requires a delivery witness for each roster member.
+The compiler must supply duration bounds, resource exclusivity, and the
+temporal scope of guards and effects from the platform and planner domain.
+The current extraction yields bindings and qualitative transitions.
+Neither runtime trees nor validated temporal schedules are produced by
+the extraction experiment.
+
+
+%
+%
+%
+%
+\subsection{Integration with Unified Planning}
+\label{sec:planning-mapping}
+%
+The projected domain and problem can be passed to a Unified Planning
+integration. The adapter maps Function signatures to operators and uses
+the selected goal and asserted facts to construct the problem. It checks
+that the target engine supports the features used by the compiled model,
+such as numeric state. A returned action instance is resolved back to
+its contextual participants through the grounding and symbol mappings,
+so that an execution adapter can bind the appropriate robot skill.
+This describes the proposed downstream integration. The implementation
+evaluated here exposes the JSON inputs, and the reported tests stop
+at inference and abstraction.
+
+
+
+%
+%
+%
+%
+\section{Experimental Evaluation}
+\label{sec:experiments}
+%
+We evaluate the implemented cognition pipeline from asserted scenario
+knowledge to grounded Functions, reusable action schemas, and grounded
+task and goal decompositions. The evaluation addresses three questions:
+\begin{description}
+  \item[RQ1: Grounding.] How do object capacity and embodiment capabilities
+    affect the Function candidates?
+  \item[RQ2: Abstraction.] How do grounding counts and the number of
+    exported signatures change as the cargo inventory grows?
+  \item[RQ3: Planning requirements.] When does numeric planning become
+    available, and when is it required by the task decomposition?
+\end{description}
+The experiment measures the knowledge and abstraction delivered to a
+planner. It does not evaluate solver performance, plan execution, or
+closed-loop behavior.
+
+\subsection{Ontology layers and scope of the extension}
+\label{sec:evaluation-ontology-layers}
+
+The local Metacognition ontology (MC) declares an OWL import of SOHO and uses DUL terms directly in its axioms, including
+\texttt{Quality}, \texttt{Region}, \texttt{Diagnosis}, and the relations
+\texttt{hasQuality}, \texttt{hasRegion}, and \texttt{hasConstituent}.
+SOHO supplies the production vocabulary, such as \texttt{Function},
+\texttt{SimpleTask}, \texttt{DisjunctiveComplexTask}, and
+\texttt{ProductionGoal}. MC specializes these terms for contextual
+reasoning, as summarized in Figure~\ref{fig:evaluation-ontology-layers}.
+The deployed reader loads the local RDF/XML document into a Jena model
+and applies the configured rules. The measured graph sizes therefore
+describe that local baseline and the scenario graphs under the running
+reasoner. No remote import closure is included in the size measurement.
+%
+Table~\ref{tab:mc-definition-distribution} groups each locally declared
+named MC class once by its main role. The local extension provides
+52 named classes, 16 object properties, and 13 datatype properties in
+the MC namespace.
+It adds operational definitions and relations using the imported and
+referenced vocabulary. For example, the Function refinements constrain
+performers and state transitions, and the task and goal refinements
+organize those Functions into context-dependent alternatives. The counts
+describe the current definition inventory, rather than a historical
+line-by-line difference or a count of OWL axioms.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[>=Latex,
+  layer/.style={draw,rounded corners,align=center,minimum height=8mm,
+    text width=5.1cm,font=\small,fill=blue!5},
+  edge/.style={->,font=\scriptsize}]
+  \node[layer] (dul) {DUL: qualities, regions, diagnoses, constituents};
+  \node[layer,below=5mm of dul] (soho) {SOHO: production goals, tasks, functions};
+  \node[layer,below=9mm of soho,fill=teal!9] (mc)
+    {MC: operational alignments, task methods, planning requirements};
+  \node[layer,below=9mm of mc,fill=gray!8] (abox)
+    {Scenario ABox: embodiment, locations, cargo and capacity};
+  \draw[edge] (mc) -- node[right]{OWL import} (soho);
+  \draw[edge] (mc.west) to[out=165,in=180,looseness=1.4]
+    node[left,align=center]{DUL terms\\reused} (dul.west);
+  \draw[edge] (abox) -- node[right]{instantiates} (mc);
+\end{tikzpicture}
+\caption{Ontology dependencies used by the evaluation. The solid links
+identify the declared SOHO import, direct use of DUL vocabulary, and
+scenario instantiation.}
+\label{fig:evaluation-ontology-layers}
+\end{figure}
+
+
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}p{.31\linewidth}rp{.52\linewidth}@{}}
+\toprule
+Main role & Classes & Representative definitions \\
+\midrule
+Primitive functions & 4 & MoveTo, PickGraspable, PlaceGraspable, StoreGraspable \\
+Tasks and goals & 5 & AtomicPickPlace, CompoundPickPlace, PickPlaceGraspable, ClearObject, ClearTable \\
+Reasoning methods & 5 & PlanningMethod, ClassicalPlanning, NumericPlanning, TemporalPlanning \\
+Alignments & 8 & BeliefAlignment, RegionGuardAlignment, RegionChangeAlignment, GraspBinding \\
+Embodiment and capabilities & 8 & RobotEmbodiment, RobotPart, reference roles, NavigationCapability \\
+Environment and state & 22 & NavigationLocation, InteractingObject, Pose, Containment, capacity Regions \\
+\midrule
+Total & 52 & Local MC named classes \\
+\bottomrule
+\end{tabular}
+\caption{Distribution of named class declarations in \texttt{mc\_v0.4.rdf}.
+Groups are analytical categories and may cut across the OWL hierarchy.}
+\label{tab:mc-definition-distribution}
+\end{table}
+
+
+
+
+\subsection{MobiPick scenario and asserted knowledge}
+\label{sec:domain}
+%
+The benchmark models one MobiPick mobile manipulator with a base, arm,
+camera, and gripper. The base and gripper play the navigation and grasping
+reference roles through \texttt{dul:hasRole}. Navigation capability is
+attached to the base and grasping capability to the gripper. The workspace
+has four navigation locations (\texttt{nav0}--\texttt{nav3}), three
+placement sites, and three tables. The robot's initial navigation Region
+is \texttt{region\_nav0}. Figure~\ref{fig:mobipick-spatial} summarizes the workspace layout.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=.95cm,y=.80cm,>=Latex,
+  tbl/.style={draw=black!65,fill=gray!10,rounded corners=1pt,minimum width=3.55cm,minimum height=.92cm,font=\scriptsize},
+  area/.style={draw=teal!65!black,fill=teal!15,minimum width=1.1cm,minimum height=.33cm,font=\scriptsize},
+  loc/.style={draw=blue!65!black,fill=blue!8,rounded corners=2pt,minimum width=1.45cm,minimum height=.54cm,font=\scriptsize},
+  link/.style={draw=blue!65!black,dashed,thick,<->},
+  assoc/.style={draw=orange!85!black,thick,->}]
+  \node[tbl] (t3) at (4.0,4.7) {\texttt{table3} (destination)};
+  \node[area] (p3) at (4.0,4.26) {\texttt{place3}};
+  \node[tbl] (t2) at (0.6,3.0) {\texttt{table2}};
+  \node[area] (p2) at (1.3,2.60) {\texttt{place2}};
+  \node[tbl] (t1) at (0.6,1.0) {\texttt{table1}};
+  \node[area] (p1) at (1.3,.60) {\texttt{place1}};
+  \node[loc] (l2) at (3.2,2.9) {\texttt{nav2}};
+  \node[loc] (l1) at (3.2,.8) {\texttt{nav1}};
+  \node[loc] (l3) at (6.2,3.45) {\texttt{nav3}};
+  \node[loc] (l0) at (6.2,.8) {\texttt{nav0}};
+  \draw[assoc] (l1) -- node[above,font=\tiny]{placement access} (p1);
+  \draw[assoc] (l2) -- node[above,font=\tiny]{placement access} (p2);
+  \draw[assoc] (l3) -- node[right,font=\tiny]{placement access} (p3);
+  \draw[link] (l1) -- (l2);
+  \draw[link] (l2) -- (l3);
+  \draw[link] (l1) -- (l0);
+  \draw[link] (l0) -- (l3);
+  \draw[link] (l2) -- (l0);
+  \draw[link] (l1) -- (l3);
+  \node[font=\scriptsize,align=center,text=gray!75!black] at (4.75,-.12)
+   {Dashed edges: bidirectional navigation connectivity;\\solid arrows: placement access (schematic).};
+\end{tikzpicture}
+\caption{Topological abstraction of the MobiPick workspace. Each dashed
+edge abbreviates two directed \texttt{connects} assertions between the
+appropriate reachability dispositions and destination navigation locations;
+solid arrows indicate access to designated manipulation locations. The
+figure does not imply that the robot is currently at the source of an
+operation or that the displayed edges are direct RDF properties between
+location individuals.}
+\label{fig:mobipick-spatial}
+\end{figure}
+
+The baseline inventory places the relay and screwdriver on table~1 and
+the drill on table~2. The capacity variants also place a box on table~2.
+The destination request names table~3, and \texttt{partOfTable} links
+\texttt{place3} to that table. Explicit RDF rosters identify the objects
+considered by ClearTable. The source and destination tables identify the
+task context, while the objects to deliver are interacting individuals.
+For a compound option, the final Place targets the box. A planner must
+account for cargo transport through the containment binding to establish
+delivery.
+%
+The asserted reachability dispositions connect navigation locations,
+reachable objects, and manipulation sites. Each location's Pose quality
+has a symbolic Region. Figure~\ref{fig:mobipick-abox-pattern} shows these
+relations independently of robot occupancy. Perception and execution
+are outside this experiment. The Turtle fixtures supply the facts and
+the rules infer candidates, without asserting a new pose or consuming
+capacity.
+
+\begin{figure}[t]
+\centering
+\resizebox{.8\linewidth}{!}{%
+\begin{tikzpicture}[>=Latex,x=1cm,y=1cm,
+  ent/.style={draw=blue!65!black,fill=blue!6,rounded corners=2pt,
+    font=\scriptsize,align=center,minimum width=1.55cm,minimum height=.55cm},
+  disp/.style={draw=violet!65!black,fill=violet!8,rounded corners=2pt,
+    font=\scriptsize,align=center,minimum width=1.70cm,minimum height=.55cm},
+  qual/.style={draw=teal!65!black,fill=teal!8,rounded corners=2pt,
+    font=\scriptsize,align=center,minimum width=1.48cm,minimum height=.55cm},
+  reg/.style={draw=gray!65,fill=gray!10,rounded corners=2pt,
+    font=\scriptsize,align=center,minimum width=1.30cm,minimum height=.55cm},
+  arr/.style={->,thin}, label/.style={font=\tiny,fill=white,inner sep=1pt}]
+  \node[ent] (li) at (0,5.0) {$l_i$\\NavigationLocation};
+  \node[disp] (di) at (3.6,5.0) {$d_i$\\ReachabilityDisposition};
+  \node[ent] (lj) at (7.4,6.4) {$l_j$\\NavigationLocation};
+  \node[ent] (obj) at (7.4,5.0) {$o$\\InteractingObject};
+  \node[ent] (pk) at (11.1,3.4) {$p_k$\\ManipulationLocation};
+  \draw[arr] (li) -- node[label,above]{dul:hasQuality} (di);
+  \draw[arr,very thick,violet!75!black] (di) -- node[label,above,sloped]{mc:connects} (lj);
+  \draw[arr,very thick,violet!75!black] (di) -- node[label,above]{mc:connects} (obj);
+  \draw[arr,very thick,violet!75!black] (di) to[bend right=17] node[label,below,sloped]{mc:connects} (pk);
+  \node[qual] (ql) at (0,1.3) {$q_i$\\Pose};
+  \node[reg] (rl) at (3.6,1.3) {$r_i$\\Region};
+  \node[qual] (qp) at (7.4,1.3) {$q_k$\\Pose};
+  \node[reg] (rp) at (11.1,1.3) {$r_k$\\Region};
+  \draw[arr] (li) -- node[label,left]{dul:hasQuality} (ql);
+  \draw[arr] (ql) -- node[label,above]{dul:hasRegion} (rl);
+  \draw[arr] (pk) -- node[label,right]{dul:hasQuality} (qp);
+  \draw[arr] (qp) -- node[label,above]{dul:hasRegion} (rp);
+  \node[font=\scriptsize,align=center,text=gray!70!black] at (5.55,.12)
+  {Representative assertions in the bundled ABoxes.};
+\end{tikzpicture}%
+}
+\caption{Schematic ABox patterns using the revised \texttt{connects}
+property. A navigation location bears a \texttt{ReachabilityDisposition}
+that can connect to another navigation location, a graspable object,
+and a manipulation location. Both location types bear individual
+\texttt{Pose} qualities associated with Regions. The figure omits
+additional \texttt{Orientation}, \texttt{Containment}, robot-capability,
+and occupancy assertions for readability.}
+\label{fig:mobipick-abox-pattern}
+\end{figure}
+
+
+%
+%
+%
+\subsection{Cognition and planning-requirement results}
+\label{sec:assessment-functionalities}
+%
+We run the application reasoner and both abstraction services on nine
+configurations. The three bundled MobiPick fixtures share four navigation
+locations with 12 directed links, three placement sites and three tables.
+The destination is table~3. The relay and screwdriver start on table~1,
+and the drill starts on table~2. The capacity fixtures add a box on table~2.
+The relay and screwdriver each demand one unit, while the drill demands
+two. The capacity-2 fixture represents available capacities of 2, 1, and 0.
+Two ablations of this fixture independently remove the grasping or navigation
+capability type assertion while keeping actors, roles, and the workspace fixed.
+Four scaling variants add respectively 4, 8, 16, and 32 unit-demand objects
+at the existing pickup site on table~1. Each has its own identity and Pose,
+a reachability assertion, and a place in the table roster.
+%
+%
+%
+The loaded ontology document contains 1,418 RDF triples and 52 named
+\texttt{owl:Class} declarations. This counts the local serialized ontology
+baseline, including RDF encoding of restrictions and declarations, rather
+than logical axioms or the transitive import closure. Input ABox size counts
+the parsed Turtle triples, including scenario metadata and roster list
+nodes. The asserted graph is the union loaded by the application. The
+inferred-view count is the number of distinct statements exposed by Jena,
+including assertions and deductions. Function, task, and goal counts are
+distinct individuals of the indicated concrete types.
+
+\begin{table}[t]
+\centering\small
+\resizebox{.8\linewidth}{!}{%
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Scenario & Objects & ABox & Asserted & Inferred & Move & Pick & Place & Store\\
+\midrule
+Baseline        & 3  & 235 & 1653 & 4747  & 12 & 3  & 6  & 0\\
+Capacity 1      & 4  & 266 & 1684 & 5390  & 12 & 4  & 8  & 2\\
+Capacity 2      & 4  & 270 & 1688 & 5819  & 12 & 4  & 8  & 5\\
+No grasping     & 4  & 269 & 1687 & 3973  & 12 & 0  & 0  & 0\\
+No navigation   & 4  & 269 & 1687 & 3400  & 0  & 0  & 0  & 0\\
+Capacity 2 + 4  & 8  & 306 & 1724 & 8133  & 12 & 8  & 16 & 13\\
+Capacity 2 + 8  & 12 & 342 & 1760 & 10463 & 12 & 12 & 24 & 21\\
+Capacity 2 + 16 & 20 & 414 & 1832 & 15171 & 12 & 20 & 40 & 37\\
+Capacity 2 + 32 & 36 & 558 & 1976 & 24779 & 12 & 36 & 72 & 69\\
+\bottomrule
+\end{tabular}
+}
+\caption{Graph sizes in RDF triples and inferred primitive Function counts.
+Objects counts \texttt{InteractingObject} individuals, including the box.}
+\label{tab:cognition-functions}
+\end{table}
+
+\begin{table}[t]
+\centering\small
+\resizebox{.8\linewidth}{!}{%
+\begin{tabular}{lrrrrrrr}
+\toprule
+Scenario & Atomic & Compound & PickPlace & ClearObj & ClearTbl & Numeric option & Schemas\\
+\midrule
+Baseline        & 3  & 0  & 3  & 3  & 2 & 0  & 3/2/2\\
+Capacity 1      & 4  & 2  & 4  & 4  & 2 & 3  & 4/4/4\\
+Capacity 2      & 4  & 5  & 4  & 4  & 2 & 5  & 4/4/3\\
+No grasping     & 0  & 0  & 0  & 0  & 0 & 0  & 1/0/0\\
+No navigation   & 0  & 0  & 0  & 0  & 0 & 0  & 0/0/0\\
+Capacity 2 + 4  & 8  & 13 & 8  & 8  & 2 & 9  & 4/4/3\\
+Capacity 2 + 8  & 12 & 21 & 12 & 12 & 2 & 13 & 4/4/3\\
+Capacity 2 + 16 & 20 & 37 & 20 & 20 & 2 & 21 & 4/4/3\\
+Capacity 2 + 32 & 36 & 69 & 36 & 36 & 2 & 37 & 4/4/3\\
+\bottomrule
+\end{tabular}
+}
+\caption{Task and goal grounding counts. PickPlace denotes
+\texttt{PickPlaceGraspable}. Numeric option counts goals with a numeric
+alternative. Schema counts are primitive/task/goal, with task and goal
+groups distinguished by type and strongest available planning requirement.}
+\label{tab:cognition-methods}
+\end{table}
+
+
+
+
+\paragraph{Agreement with fixture expectations.}
+We specify exact expected counts for nine concrete types per scenario
+(four Function, three Task, and two Goal types). The fixture oracle
+uses the directed navigation links, the eligible objects and placement
+bindings, the legal capacity transitions, and the occupied source
+tables. Each eligible object contributes one Pick and two Place
+groundings, one direct task, one PickPlace task, and one ClearObject
+goal. Each feasible Store grounding contributes one compound task.
+Each additional unit-demand object in the capacity-2 variants
+contributes two Store groundings, one for each legal starting capacity.
+Each occupied source table contributes one ClearTable goal when its
+roster is actionable. The capability ablations specify zero
+manipulation output without grasping and zero output without navigation.
+
+All nine expected counts matched in each of the nine scenarios
+(81/81 exact count comparisons, 100\%). Every zero-count comparison
+also matched. This metric establishes agreement at the scenario and
+type level. Instance-level precision and recall would additionally
+require an independently enumerated set of expected bindings, since
+a missing grounding and an unexpected grounding of the same type can
+cancel in a count comparison.
+
+In Tables~\ref{tab:cognition-functions} and~\ref{tab:cognition-methods},
+the baseline yields only direct methods. The capacity-1 box admits two
+one-unit cargo groundings, and the drill remains eligible for direct
+transport. Capacity~2 admits the drill (2 to 0) as well as either one-unit object at each of the 2 to 1 and 1 to 0 transitions. All inferred goals in these fixtures still have a classical alternative at each required task.
+%
+Removing grasping leaves navigation-only inference. Removing navigation suppresses the manipulation rules too, because those rules require a
+navigation reference with the relevant capability. These are controlled
+assertion ablations of one embodiment model, with outcomes specific to
+the premises of these rules.
+%
+%
+%
+Increasing the number of interacting objects from 4 to 36 grows
+Function groundings from 29 to 189, task groundings from 13 to 141, and
+goal groundings from 6 to 38. The primitive vocabulary stays at four
+schemas. ClearTable has two groundings throughout, while their rosters
+grow. Figure~\ref{fig:cognition-growth} reports this growth under a
+fixed navigation graph and capacity profile. The experiment measures
+graph growth and schema reuse for this family. Figure~\ref{fig:cognition-reasoning-time} compares reasoning time with
+input ABox size for the same five capacity-2 configurations.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=.145cm,y=.026cm,>=Latex]
+  \draw[->] (0,0) -- (45,0) node[below] {Objects};
+  \draw[->] (0,0) -- (0,207) node[above] {Groundings};
+  \foreach \x in {4,8,12,20,36}
+    \draw (\x,0) -- (\x,-4) node[below,font=\scriptsize] {\x};
+  \foreach \y in {0,50,100,150,200}
+    \draw (0,\y) -- (-.45,\y) node[left,font=\scriptsize] {\y};
+  \draw[blue,thick] plot[mark=*] coordinates {(4,29)(8,49)(12,69)(20,109)(36,189)};
+  \draw[teal!70!black,thick,dashed] plot[mark=square*] coordinates {(4,13)(8,29)(12,45)(20,77)(36,141)};
+  \draw[orange!80!black,thick,dotted] plot[mark=triangle*] coordinates {(4,6)(8,10)(12,14)(20,22)(36,38)};
+  \node[anchor=west,font=\scriptsize,blue] at (36,189) {Functions};
+  \node[anchor=west,font=\scriptsize,teal!70!black] at (36,141) {Tasks};
+  \node[anchor=west,font=\scriptsize,orange!80!black] at (36,38) {Goals};
+\end{tikzpicture}
+\caption{Grounding growth under cargo scaling in the capacity-2 scenario.}
+\label{fig:cognition-growth}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\resizebox{.6\linewidth}{!}{%
+\begin{tikzpicture}[x=.022cm,y=.006cm,>=Latex]
+  \draw[->] (250,0) -- (585,0);
+  \draw[->] (250,0) -- (250,765);
+  \foreach \x in {270,306,342,414,558}
+    \draw (\x,0) -- (\x,-12) node[below,font=\scriptsize] {\x};
+  \foreach \y in {0,200,400,600}
+    \draw (250,\y) -- (245,\y) node[left,font=\scriptsize] {\y};
+  \node[below,font=\small] at (417,-55) {Input ABox triples};
+  \node[rotate=90,font=\small] at (220,380) {Median reasoning time (ms)};
+  % Data from target/cognition-evaluation.csv, rounded to 0.1 ms.
+  \draw[blue,thick] plot[mark=*] coordinates {(270,53.3) (306,52.1) (342,70.6) (414,141.9) (558,702.5)};
+\end{tikzpicture}%
+}
+\caption{Reasoning time as the capacity-2 input ABox grows from 270 to
+558 RDF triples. The inferred view grows from 5,819 to 24,779 triples
+over the same series.}
+\label{fig:cognition-reasoning-time}
+\end{figure}
+
+Each point is the median of five measurements after two warm-up
+rebind-and-traverse passes per configuration (OpenJDK 25.0.1, Jena 5.1.0,
+Intel Core i7-10875H). The timed interval includes rebinding Jena
+and traversing the entire inferred view to force lazy deductions.
+Turtle parsing, scenario loading, schema abstraction, and plan search are
+outside the timed interval. The largest ABox takes around 702\,ms in
+this run. The rising slope describes this cargo-scaling series under a
+fixed navigation topology and capacity profile. Five measurements at
+each of five sizes on one machine do not establish an asymptotic
+complexity bound.
+
+\paragraph{Reproduction and scope.}
+The Java test \texttt{CognitionEvaluationTests} loads the bundled Turtle
+graphs, applies the ablations and scaling transformations to fresh in-memory
+copies, and calls the same reasoning and abstraction code as the application.
+Run \verb|./mvnw -Dtest=CognitionEvaluationTests test| from the Maven module.
+The test emits \texttt{target/cognition-evaluation.csv} with the measured
+counts and \texttt{target/cognition-ontology-inventory.csv} with the
+local class and property declarations. It checks Function counts against
+the exported grounding counts and verifies the expected effects of
+capacity and capability changes as well as exact grounding counts. The CSV
+also records the median reasoning time for each configuration. The results answer RQ1--RQ3 for the
+tested contexts. In particular, the planning-method assessment concerns
+the available decompositions, with classical minima retained when a
+direct alternative is available.
+%
+%
+\subsection{Evaluation boundaries and closed-loop validation}
+\label{sec:assessment-closedloop}
+%
+The evaluation fixes the navigation topology and changes the cargo
+inventory, container profile, or capability assertions. It therefore
+measures how the grounded candidate set and exported signatures grow
+under those changes. The ablations test rule sensitivity within one
+embodiment model. They do not measure adaptation across physical robot
+platforms. The runtime measurements cover this cargo-scaling series on one
+machine. Memory scaling, perception, and completeness for arbitrary
+ABoxes remain outside the evaluation.
+
+An end-to-end evaluation would generate a planner-ready model from each
+export, validate the resulting primitive plan, and compare its observed
+effects with the required alignments in simulation and on the robot.
+Relevant cases include carrying a box with two stored objects, rejecting
+an oversized load, and replanning after a failed grasp or a changed
+reachability assertion. The current results establish the cognition
+inputs for those tests. Plan validity and closed-loop performance remain
+unmeasured here.
+
+%
+%
+%
+%
+\section{Final Remarks and Future Works}
+\label{sec:conclusions}
+%
+The implemented context reasoner grounds candidate Functions, tasks, and
+goals from the asserted scenario and exports their abstractions with
+planning requirements. The MobiPick evaluation shows sensitivity to
+container capacity and capability assertions. It also shows reuse of the
+same four primitive schemas as the inventory grows in the capacity-2
+series. The least formalism offered by a candidate decomposition remains
+distinct from the formalism needed by a globally feasible plan.
+%
+The proposed PDDL, timeline, and behavior-tree projections identify the
+additional semantics needed to use those exports. Future work will
+validate the compilers against the grounded transitions, evaluate planning
+and execution end to end, and measure reasoning time and memory under
+broader scenario changes.
+
+
+\bibliographystyle{unsrt}  
+\bibliography{references}  
+
+\end{document}
+

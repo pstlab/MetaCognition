@@ -28,6 +28,7 @@ import it.cnr.istc.pst.mc.service.ABoxScenarioService;
 import it.cnr.istc.pst.mc.api.ScenarioDtos.ScenarioCatalog;
 import it.cnr.istc.pst.mc.api.ScenarioDtos.ScenarioInfo;
 import it.cnr.istc.pst.mc.api.KnowledgeEditorDtos.KnowledgeGraphResponse;
+import it.cnr.istc.pst.mc.api.KnowledgeEditorDtos.PhysicalEntitiesResponse;
 import it.cnr.istc.pst.mc.api.KnowledgeEditorDtos.ReasoningStatus;
 import it.cnr.istc.pst.mc.api.KnowledgeEditorDtos.TripleMutationRequest;
 import it.cnr.istc.pst.mc.api.KnowledgeEditorDtos.TripleUpdateRequest;
@@ -71,6 +72,12 @@ public class MetacognitionRestController {
     @GetMapping(value = { "/knowledge/abox", "/knowledge/uc1" }, produces = "application/json")
     public KnowledgeGraphResponse getEditableKnowledge() {
         return this.editingService.currentGraph();
+    }
+
+    /** Lists labeled physical entities and their asserted ontology types in the active ABox. */
+    @GetMapping(value = "/knowledge/abox/entities", produces = "application/json")
+    public PhysicalEntitiesResponse getPhysicalEntities() {
+        return this.editingService.currentPhysicalEntities();
     }
 
     /** Lists bundled Turtle ABoxes and identifies the currently loaded scenario. */

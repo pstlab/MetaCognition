@@ -15,6 +15,10 @@ public final class KnowledgeEditorDtos {
     public record KnowledgeGraphResponse(List<RdfTriple> triples, Map<String, String> resourceLabels,
             boolean inferenceDirty) { }
 
+    public record PhysicalEntity(String id, String label, List<String> types) { }
+
+    public record PhysicalEntitiesResponse(List<PhysicalEntity> entities) { }
+
     public record TripleMutationRequest(RdfTriple triple) { }
 
     public record TripleUpdateRequest(RdfTriple previous, RdfTriple replacement) { }

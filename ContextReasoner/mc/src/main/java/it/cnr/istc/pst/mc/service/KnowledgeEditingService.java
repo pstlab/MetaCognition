@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 import org.apache.jena.datatypes.TypeMapper;
 import org.apache.jena.rdf.model.AnonId;
@@ -24,6 +25,8 @@ import org.apache.jena.vocabulary.RDF;
 import org.springframework.stereotype.Service;
 
 import it.cnr.istc.pst.mc.api.KnowledgeEditorDtos.KnowledgeGraphResponse;
+import it.cnr.istc.pst.mc.api.KnowledgeEditorDtos.PhysicalEntitiesResponse;
+import it.cnr.istc.pst.mc.api.KnowledgeEditorDtos.PhysicalEntity;
 import it.cnr.istc.pst.mc.api.KnowledgeEditorDtos.RdfTerm;
 import it.cnr.istc.pst.mc.api.KnowledgeEditorDtos.RdfTriple;
 
@@ -36,6 +39,11 @@ import it.cnr.istc.pst.mc.api.KnowledgeEditorDtos.RdfTriple;
 public class KnowledgeEditingService {
 
     private static final String HAS_LABEL = NS_SOHO + "hasLabel";
+
+    // Match the ABox Browser's physical types and labeled scenario roots.
+    private static final Set<String> PHYSICAL_TYPES = Set.of("EnvironmentObject", "StaticObject",
+            "NavigationLocation", "ManipulationLocation", "InteractingObject", "Container",
+            "EmbodiedAgent", "RobotAgent", "RobotEmbodiment", "RobotPart");
 
     private final ContextReasonerService knowledge;
 
@@ -53,6 +61,31 @@ public class KnowledgeEditingService {
                                 .thenComparing(triple -> triple.object().value()))
                         .toList(),
                 resourceLabels(model, statements), knowledge.isInferenceDirty());
+        });
+    }
+
+    /** Returns the asserted type IRIs of the physical entities shown in the ABox Browser. */
+    public PhysicalEntitiesResponse currentPhysicalEntities() {
+        return knowledge.readRawModel(model -> {
+            List<Statement> statements = editableStatements(model);
+            Map<String, String> labels = resourceLabels(model, statements);
+            Map<String, Set<String>> types = new TreeMap<>();
+            Set<String> entities = new HashSet<>();
+            for (Statement statement : statements) {
+                String id = toTerm(statement.getSubject()).value();
+                if (statement.getPredicate().equals(RDF.type) && statement.getObject().isURIResource()) {
+                    Resource type = statement.getResource();
+                    types.computeIfAbsent(id, key -> new TreeSet<>()).add(type.getURI());
+                    if (PHYSICAL_TYPES.contains(localName(type))) entities.add(id);
+                }
+                if (HAS_LABEL.equals(statement.getPredicate().getURI()) && statement.getObject().isLiteral()) {
+                    entities.add(id);
+                }
+            }
+            return new PhysicalEntitiesResponse(entities.stream()
+                    .map(id -> new PhysicalEntity(id, labels.get(id), List.copyOf(types.getOrDefault(id, Set.of()))))
+                    .sorted(Comparator.comparing(PhysicalEntity::label).thenComparing(PhysicalEntity::id))
+                    .toList());
         });
     }
 

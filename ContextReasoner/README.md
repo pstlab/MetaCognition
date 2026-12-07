@@ -424,6 +424,7 @@ return a status document rather than HTTP 201/204.
 | Method | Canonical path | Purpose | Changes knowledge? |
 |---|---|---|---|
 | `GET` | `/knowledge/abox` | Read the editable asserted scenario graph | No |
+| `GET` | `/knowledge/abox/entities` | List physical entities with display labels and asserted ontology types | No |
 | `POST` | `/knowledge/abox/reset` | Restore the startup ontology, recreate the example ABox, and refresh inference | Yes |
 | `GET` | `/knowledge/scenarios` | List available ABoxes and the active scenario | No |
 | `POST` | `/knowledge/scenarios/{scenarioId}/load` | Replace the ABox with a selected scenario and refresh inference | Yes |
@@ -862,6 +863,7 @@ standard error response.
 | API | Extracted knowledge |
 | --- | --- |
 | `GET /knowledge/abox` | Asserted entities, RDF triples, and display labels for the initial planning state and scenario configuration. |
+| `GET /knowledge/abox/entities` | Physical object inventory with RDF IDs, display labels, and asserted type IRIs. |
 | `GET /abstraction` | Abstract primitive action schemas with typed roles, alignment constraints, state conditions and effects, and numeric Store checks. |
 | `GET /abstraction/{signatureId}/groundings` | Function individuals implementing a primitive schema, with RDF participants and values. Place groundings also expose the placement site and destination object when the scenario links them. |
 | `GET /task-planning` | ProductionGoals and task/method schemas, their groundings, source and destination objects, placement sites, planning formalisms, constituent IDs, and ordered primitive Function IDs. `entityLabels` supplies RDF labels when available, keyed by resource ID. |
@@ -869,14 +871,14 @@ standard error response.
 
 #### Export the planning inputs
 
-With the desired scenario loaded and inference refreshed, save the JSON from
-all four read endpoints. This example uses `curl` and `jq`.
+With the desired scenario loaded and inference refreshed, save the asserted graph, entity inventory, and inference exports. This example uses `curl` and `jq`.
 
 ```bash
 set -euo pipefail
 BASE=http://localhost:8080/metacognition/api
 mkdir -p planning-export/groundings
 curl -fsS "$BASE/knowledge/abox" -o planning-export/abox.json
+curl -fsS "$BASE/knowledge/abox/entities" -o planning-export/entities.json
 curl -fsS "$BASE/abstraction" -o planning-export/actions.json
 curl -fsS "$BASE/task-planning" -o planning-export/tasks-and-goals.json
 jq -r '.schemas[].signatureId' planning-export/actions.json |
@@ -974,10 +976,39 @@ runtime recovery behavior.
 
 ### Find known and inferred entities
 
-`GET /knowledge/abox` backs the ABox Browser. Its `triples`, `resourceLabels`,
-and `inferenceDirty` fields describe the active asserted scenario. For a typed
-entity list, use this query after loading a scenario. Here `raw: true` selects
-explicit `InteractingObject` assertions, including the box in the capacity ABoxes.
+Use `GET /metacognition/api/knowledge/abox/entities` to list the physical
+entities in the active asserted ABox.
+
+```bash
+curl -fsS "$BASE/knowledge/abox/entities"
+```
+
+Example response fragment from the baseline scenario:
+
+```json
+{
+  "entities": [
+    {
+      "id": "http://pst.istc.cnr.it/ontologies/2026/mobipick-abox#relay1",
+      "label": "relay1",
+      "types": [
+        "http://pst.istc.cnr.it/ontologies/2026/metacognition#InteractingObject"
+      ]
+    }
+  ]
+}
+```
+
+Use `id` to join to task and Function groundings, `label` for display, and
+`types` for asserted type memberships. The inventory follows the ABox
+Browser's selection of physical types and labeled scenario entities.
+Use `GET /knowledge/abox` for the RDF relations that define the initial
+planning state. The Function schema parameter types and ontology hierarchy
+inform the planning domain's type declarations.
+
+For custom filters or inferred classifications, use `POST /sparql/select`.
+The example below uses `raw: true` to select explicitly asserted
+`InteractingObject` individuals, including the box in the capacity scenarios.
 
 ```bash
 curl -s -X POST "$BASE/sparql/select" \

@@ -71,6 +71,24 @@ class MetacognitionRestControllerTests {
     }
 
     @Test
+    void physicalEntitiesEndpointReturnsAssertedTypesAndLabels() throws Exception {
+        String entities = "http://pst.istc.cnr.it/ontologies/2026/mobipick-abox#";
+        String mc = "http://pst.istc.cnr.it/ontologies/2026/metacognition#";
+        mvc.perform(post("/metacognition/api/knowledge/scenarios/{scenarioId}/load",
+                        "mobipick_baseline_part_aware"))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/metacognition/api/knowledge/abox/entities"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("application/json"))
+                .andExpect(jsonPath("$.entities[?(@.id == '%srelay1')].label", entities).value("relay1"))
+                .andExpect(jsonPath("$.entities[?(@.id == '%srelay1')].types[0]", entities)
+                        .value(mc + "InteractingObject"))
+                .andExpect(jsonPath("$.entities[?(@.id == '%stable3')]", entities).exists())
+                .andExpect(jsonPath("$.entities[?(@.id == '%srelay1_pose')]", entities).doesNotExist());
+    }
+
+    @Test
     void taskDestinationsFollowTheRequestedTableAndPreserveAssertedTargets() {
         String mcExperiment = "http://pst.istc.cnr.it/ontologies/2026/mobipick-experiment#";
         String entities = "http://pst.istc.cnr.it/ontologies/2026/mobipick-abox#";

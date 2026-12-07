@@ -2914,8 +2914,8 @@ goal groundings from 6 to 38. The primitive vocabulary stays at four
 schemas. ClearTable has two groundings throughout, while their rosters
 grow. Figure~\ref{fig:cognition-growth} reports this growth under a
 fixed navigation graph and capacity profile. The experiment measures
-graph growth and schema reuse for this family. Figure~\ref{fig:cognition-reasoning-time} compares reasoning time with
-input ABox size for the same five capacity-2 configurations.
+graph growth and schema reuse for this family. Figure~\ref{fig:cognition-reasoning-time} shows how reasoning time and graph sizes change across the same five
+capacity-2 configurations.
 
 \begin{figure}[t]
 \centering
@@ -2939,23 +2939,40 @@ input ABox size for the same five capacity-2 configurations.
 
 \begin{figure}[t]
 \centering
-\resizebox{.6\linewidth}{!}{%
-\begin{tikzpicture}[x=.022cm,y=.006cm,>=Latex]
-  \draw[->] (250,0) -- (585,0);
-  \draw[->] (250,0) -- (250,765);
-  \foreach \x in {270,306,342,414,558}
+\resizebox{.94\linewidth}{!}{%
+\begin{tikzpicture}[x=.22cm,y=.006cm,>=Latex]
+  \draw[->] (0,0) -- (39,0);
+  \draw[->,blue!75!black] (0,0) -- (0,780);
+  \draw[->] (39,0) -- (39,780);
+  \foreach \x in {4,8,12,20,36}
     \draw (\x,0) -- (\x,-12) node[below,font=\scriptsize] {\x};
   \foreach \y in {0,200,400,600}
-    \draw (250,\y) -- (245,\y) node[left,font=\scriptsize] {\y};
-  \node[below,font=\small] at (417,-55) {Input ABox triples};
-  \node[rotate=90,font=\small] at (220,380) {Median reasoning time (ms)};
-  % Data from target/cognition-evaluation.csv, rounded to 0.1 ms.
-  \draw[blue,thick] plot[mark=*] coordinates {(270,53.3) (306,52.1) (342,70.6) (414,141.9) (558,702.5)};
+    \draw[blue!75!black] (0,\y) -- (-.45,\y) node[left,font=\scriptsize] {\y};
+  \foreach \height/\countlabel in {0/0,150/5000,300/10000,450/15000,600/20000,750/25000}
+    \draw (39,\height) -- (39.45,\height)
+      node[right,font=\scriptsize] {\countlabel};
+  \node[below,font=\small] at (19.5,-58) {Interacting objects (including the box)};
+  \node[rotate=90,font=\small,blue!75!black] at (-4.4,380) {Median reasoning time (ms)};
+  \node[rotate=90,font=\small] at (45.3,380) {RDF triples};
+  % Data from target/cognition-evaluation.csv. Right-axis data are in thousands of triples, scaled
+  % by 30 to share the plotting area with the time axis (750 ms = 25000 triples).
+  \draw[blue!75!black,thick] plot[mark=*] coordinates {(4,53.3) (8,52.1) (12,70.6) (20,141.9) (36,702.5)};
+  \begin{scope}[yscale=30]
+    \draw[teal!70!black,thick,dashed] plot[mark=square*] coordinates {(4,5.819) (8,8.133) (12,10.463) (20,15.171) (36,24.779)};
+    \draw[orange!80!black,thick,dashdotted] plot[mark=triangle*] coordinates {(4,1.688) (8,1.724) (12,1.760) (20,1.832) (36,1.976)};
+    \draw[violet,thick,dotted] plot[mark=diamond*] coordinates {(4,0.270) (8,0.306) (12,0.342) (20,0.414) (36,0.558)};
+  \end{scope}
+  \draw[blue!75!black,thick] (2,751) -- (4,751) node[right,black,font=\scriptsize] {Reasoning time};
+  \draw[teal!70!black,thick,dashed] (2,691) -- (4,691) node[right,black,font=\scriptsize] {Inferred view};
+  \draw[orange!80!black,thick,dashdotted] (2,631) -- (4,631) node[right,black,font=\scriptsize] {Asserted graph};
+  \draw[violet,thick,dotted] (2,571) -- (4,571) node[right,black,font=\scriptsize] {Input ABox};
 \end{tikzpicture}%
 }
-\caption{Reasoning time as the capacity-2 input ABox grows from 270 to
-558 RDF triples. The inferred view grows from 5,819 to 24,779 triples
-over the same series.}
+\caption{Reasoning time and graph size for the five capacity-2 configurations.
+The asserted graph includes the loaded ontology and the input ABox.
+The inferred view includes both assertions and deductions. The input ABox
+grows from 270 to 558 triples, the asserted graph from 1,688 to 1,976,
+and the inferred view from 5,819 to 24,779.}
 \label{fig:cognition-reasoning-time}
 \end{figure}
 

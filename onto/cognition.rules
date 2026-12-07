@@ -4,6 +4,7 @@
 @prefix dul: <http://www.loa-cnr.it/ontologies/DUL.owl#>
 @prefix soho: <http://pst.istc.cnr.it/ontologies/2019/01/soho#>
 @prefix mc: <http://pst.istc.cnr.it/ontologies/2026/metacognition#>
+@prefix exp: <http://pst.istc.cnr.it/ontologies/2026/mobipick-experiment#>
 
 # Include RDFS rules
 @include <RDFS> .
@@ -140,8 +141,18 @@
     (?reachability mc:concernsObject ?o)
 ]
 
-# Store candidates use a named empty/full capacity profile. The empty state
-# and grasp binding are planning preconditions, so earlier actions may enable them.
+# Capacity regions describe possible planning states. A Store spends its demand
+# and can be followed by another Store when enough capacity remains.
+[store-empty-state:
+    (?c mc:hasEmptyCapacityRegion ?region)
+    ->
+    (?c exp:capacityState ?region)
+]
+[store-full-state:
+    (?c mc:hasFullCapacityRegion ?region)
+    ->
+    (?c exp:capacityState ?region)
+]
 # At execution the held object's pose shares the grasp binding's source region.
 [rule-storegraspable:
     (?a rdf:type mc:EmbodiedAgent), (?a dul:hasConstituent ?e),
@@ -168,6 +179,13 @@
     (?o dul:hasQuality ?op), (?op rdf:type mc:Pose),
     notEqual(?o, ?k), notEqual(?op, ?kp),
     greaterThan(?demand, 0), le(?demand, ?max),
+    (?c exp:capacityState ?before), (?c exp:capacityState ?after),
+    (?before rdf:type mc:NumericCapacityRegion), (?after rdf:type mc:NumericCapacityRegion),
+    (?before mc:hasCapacity ?available), (?after mc:hasCapacity ?left),
+    (?before mc:hasCapacityMax ?beforeMax), equal(?max, ?beforeMax),
+    (?after mc:hasCapacityMax ?afterMax), equal(?max, ?afterMax),
+    ge(?left, 0), le(?available, ?max),
+    sum(?left, ?demand, ?total), equal(?available, ?total),
     makeTemp(?s), makeTemp(?nav), makeTemp(?grasp), makeTemp(?capacity),
     makeTemp(?stored), makeTemp(?poseChange), makeTemp(?capacityChange),
     ->
@@ -186,7 +204,7 @@
     (?grasp mc:hasBeliefAlignmentValue ?source),
     (?s mc:requiresAlignment ?capacity), (?capacity rdf:type mc:RegionGuardAlignment),
     (?capacity mc:concernsObject ?k), (?capacity mc:concernsQuality ?c),
-    (?capacity mc:hasBeliefAlignmentValue ?empty),
+    (?capacity mc:hasBeliefAlignmentValue ?before),
     (?s mc:assertsAlignment ?stored), (?stored rdf:type mc:QualityBindingAlignment),
     (?stored mc:concernsObject ?k), (?stored mc:concernsObject ?o),
     (?stored mc:concernsQuality ?kp), (?stored mc:concernsQuality ?op),
@@ -196,7 +214,7 @@
     (?poseChange mc:hasInitialValue ?source), (?poseChange mc:hasResultingValue ?destination),
     (?s mc:assertsAlignment ?capacityChange), (?capacityChange rdf:type mc:RegionChangeAlignment),
     (?capacityChange mc:concernsObject ?k), (?capacityChange mc:concernsQuality ?c),
-    (?capacityChange mc:hasInitialValue ?empty), (?capacityChange mc:hasResultingValue ?full)
+    (?capacityChange mc:hasInitialValue ?before), (?capacityChange mc:hasResultingValue ?after)
 ]
 
 # Infer a contextual PlaceGraspable for each explicitly modeled manipulation
@@ -242,6 +260,7 @@
     ->
 
     (?p rdf:type mc:PlaceGraspable),
+    (?p exp:placementSite ?destination),
     (?p soho:canBePerformedBy ?a),
     (?p soho:hasTarget ?o),
     (?p mc:hasPreconditionOn ?np),
@@ -267,11 +286,161 @@
     (?change rdf:type mc:RegionChangeAlignment),
     (?change mc:concernsObject ?o),
     (?change mc:concernsQuality ?op),
-    (?change mc:hasInitialValue ?or),
+    (?change mc:hasInitialValue ?sourceRegion),
     (?change mc:hasResultingValue ?destinationRegion),
 
     (?p mc:assertsAlignment ?reachability),
     (?reachability rdf:type mc:ConnectAssertionAlignment),
     (?reachability mc:concernsQuality ?r),
     (?reachability mc:concernsObject ?o)
+]
+
+// Navigation between manipulation steps is delegated to the planner.
+// A path here establishes reachability, including steps at the same region.
+[task-nav-edge:
+    (?m rdf:type mc:MoveTo), (?m soho:canBePerformedBy ?a),
+    (?m mc:assertsAlignment ?change),
+    (?change mc:hasInitialValue ?s), (?change mc:hasResultingValue ?d),
+    makeSkolem(?edge, exp:fromRegion, ?a, ?s, ?d)
+    ->
+    (?edge soho:canBePerformedBy ?a),
+    (?edge exp:fromRegion ?s), (?edge exp:toRegion ?d)
+]
+[task-nav-extend:
+    (?x soho:canBePerformedBy ?a), (?y soho:canBePerformedBy ?a),
+    (?x exp:fromRegion ?s), (?x exp:toRegion ?mid),
+    (?y exp:fromRegion ?mid), (?y exp:toRegion ?d),
+    makeSkolem(?edge, exp:fromRegion, ?a, ?s, ?d)
+    ->
+    (?edge soho:canBePerformedBy ?a),
+    (?edge exp:fromRegion ?s), (?edge exp:toRegion ?d)
+]
+[task-guard-region:
+    (?f soho:canBePerformedBy ?a), (?f mc:requiresAlignment ?guard),
+    (?guard rdf:type mc:RegionGuardAlignment), (?guard mc:concernsQuality ?pose),
+    (?pose rdf:type mc:Pose), (?guard mc:hasBeliefAlignmentValue ?region),
+    makeSkolem(?edge, exp:fromRegion, ?a, ?region, ?region)
+    ->
+    (?f exp:atRegion ?region),
+    (?edge soho:canBePerformedBy ?a),
+    (?edge exp:fromRegion ?region), (?edge exp:toRegion ?region)
+]
+[goal-destination-site:
+    (?request exp:goalDestination ?site), (?site exp:partOfTable ?table)
+    ->
+    (?request exp:eligiblePlacementSite ?site)
+]
+[goal-destination-table:
+    (?request exp:goalDestinationTable ?table),
+    (?site rdf:type mc:ManipulationLocation), (?site exp:partOfTable ?table)
+    ->
+    (?request exp:eligiblePlacementSite ?site)
+]
+[task-atomic-pick-place:
+    (?request exp:eligiblePlacementSite ?site), (?site exp:partOfTable ?table),
+    (?pick rdf:type mc:PickGraspable), (?drop rdf:type mc:PlaceGraspable),
+    (?pick soho:hasTarget ?o), (?drop soho:hasTarget ?o), (?o rdf:type mc:InteractingObject),
+    (?pick soho:canBePerformedBy ?a), (?drop soho:canBePerformedBy ?a),
+    (?pick exp:atRegion ?from), (?drop exp:atRegion ?to), (?drop exp:placementSite ?site),
+    (?path soho:canBePerformedBy ?a), (?path exp:fromRegion ?from), (?path exp:toRegion ?to),
+    makeSkolem(?method, mc:AtomicPickPlace, ?pick, ?drop)
+    ->
+    (?method rdf:type mc:AtomicPickPlace), (?method soho:hasTarget ?o),
+    (?method mc:hasDestination ?table), (?method exp:placementSite ?site),
+    (?method dul:hasConstituent ?pick), (?method dul:hasConstituent ?drop),
+    (?method exp:pickStep ?pick), (?method exp:placeStep ?drop),
+    (?method mc:requiresReasoning exp:classicalPlanning),
+    (exp:classicalPlanning rdf:type mc:ClassicalPlanning)
+]
+[task-compound-pick-place:
+    (?request exp:eligiblePlacementSite ?site), (?site exp:partOfTable ?table),
+    (?pick rdf:type mc:PickGraspable), (?store rdf:type mc:StoreGraspable),
+    (?drop rdf:type mc:PlaceGraspable),
+    (?pick soho:hasTarget ?o), (?store soho:hasTarget ?o), (?o rdf:type mc:InteractingObject),
+    (?store mc:requiresAlignment ?guard), (?guard mc:concernsObject ?box),
+    (?guard mc:concernsQuality ?capacity), (?capacity rdf:type mc:Containment),
+    (?box rdf:type mc:InteractingObject), (?drop soho:hasTarget ?box),
+    (?pick soho:canBePerformedBy ?a), (?store soho:canBePerformedBy ?a),
+    (?drop soho:canBePerformedBy ?a),
+    (?pick exp:atRegion ?from), (?store exp:atRegion ?at),
+    (?drop exp:atRegion ?to), (?drop exp:placementSite ?site),
+    (?first soho:canBePerformedBy ?a), (?first exp:fromRegion ?from), (?first exp:toRegion ?at),
+    (?last soho:canBePerformedBy ?a), (?last exp:fromRegion ?at), (?last exp:toRegion ?to),
+    (?store soho:requires ?planning), (?planning rdf:type mc:NumericPlanning),
+    makeSkolem(?method, mc:CompoundPickPlace, ?pick, ?store, ?drop)
+    ->
+    (?method rdf:type mc:CompoundPickPlace), (?method soho:hasTarget ?o),
+    (?method mc:hasDestination ?table), (?method exp:placementSite ?site),
+    (?method dul:hasConstituent ?pick), (?method dul:hasConstituent ?store),
+    (?method dul:hasConstituent ?drop), (?method dul:hasConstituent ?box),
+    (?method exp:pickStep ?pick), (?method exp:storeStep ?store),
+    (?method exp:placeStep ?drop),
+    (?method exp:transportContainer ?box), (?method mc:requiresReasoning ?planning)
+]
+[task-alternative:
+    (?method exp:pickStep ?pick), (?method soho:hasTarget ?o),
+    (?method mc:hasDestination ?table), (?method exp:placementSite ?site),
+    (?method mc:requiresReasoning ?planning),
+    makeSkolem(?task, mc:PickPlaceGraspable, ?o, ?site)
+    ->
+    (?task rdf:type mc:PickPlaceGraspable), (?task soho:hasTarget ?o),
+    (?task mc:hasDestination ?table), (?task exp:placementSite ?site),
+    (?task dul:hasConstituent ?method), (?task mc:requiresReasoning ?planning)
+]
+[goal-clear-object:
+    (?task rdf:type mc:PickPlaceGraspable), (?task soho:hasTarget ?o),
+    (?o rdf:type mc:InteractingObject),
+    (?task mc:hasDestination ?table), (?task exp:placementSite ?site),
+    (?task mc:requiresReasoning ?planning),
+    makeSkolem(?goal, mc:ClearObject, ?task)
+    ->
+    (?goal rdf:type mc:ClearObject), (?goal soho:hasTarget ?o),
+    (?goal mc:hasDestination ?table), (?goal dul:hasConstituent ?task),
+    (?goal exp:placementSite ?site), (?goal mc:requiresReasoning ?planning)
+]
+
+// A complete, nonempty scenario roster is required before emitting ClearTable.
+[goal-roster-end:
+    (?request exp:eligiblePlacementSite ?site)
+    ->
+    (rdf:nil exp:coveredFor ?site)
+]
+[goal-roster-covered:
+    (?list rdf:first ?o), (?list rdf:rest ?tail), (?tail exp:coveredFor ?site),
+    (?task rdf:type mc:PickPlaceGraspable), (?task soho:hasTarget ?o), (?task exp:placementSite ?site)
+    ->
+    (?list exp:coveredFor ?site)
+]
+[goal-roster-member:
+    (?list rdf:first ?o)
+    ->
+    (?list exp:rosterMember ?o)
+]
+[goal-roster-rest-member:
+    (?list rdf:rest ?tail), (?tail exp:rosterMember ?o)
+    ->
+    (?list exp:rosterMember ?o)
+]
+[goal-clear-table:
+    (?source exp:tableContents ?list), (?list rdf:first ?first), (?list exp:coveredFor ?site),
+    (?site exp:partOfTable ?table), notEqual(?source, ?table),
+    (?list exp:rosterMember ?o), (?o rdf:type mc:InteractingObject), (?task rdf:type mc:PickPlaceGraspable),
+    (?task soho:hasTarget ?o), (?task exp:placementSite ?site),
+    (?task mc:requiresReasoning ?planning), makeSkolem(?goal, mc:ClearTable, ?source, ?site)
+    ->
+    (?goal rdf:type mc:ClearTable), (?goal exp:sourceTable ?source), (?goal soho:hasTarget ?o),
+    (?goal mc:hasDestination ?table), (?goal exp:placementSite ?site),
+    (?goal dul:hasConstituent ?task), (?goal mc:requiresReasoning ?planning)
+]
+
+[task-object-origin:
+    (?o rdf:type mc:InteractingObject), (?o exp:initiallyAt ?site),
+    (?site exp:partOfTable ?table)
+    ->
+    (?o exp:originTable ?table)
+]
+[task-placement-destination:
+    (?f rdf:type mc:PlaceGraspable), (?f exp:placementSite ?site), (?site exp:partOfTable ?table)
+    ->
+    (?f exp:destinationObject ?table)
 ]

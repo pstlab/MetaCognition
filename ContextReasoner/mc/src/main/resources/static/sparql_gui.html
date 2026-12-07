@@ -251,7 +251,8 @@
   <div class="container">
     <nav class="nav" aria-label="Metacognition tools">
       <a class="active" href="/sparql_gui.html">SPARQL console</a>
-      <a href="/abstraction_inspection.html">Knowledge inspection</a>
+      <a href="/abstraction_inspection.html">Function inspection</a>
+      <a href="/task_planning.html">Goals and tasks</a>
       <a href="/knowledge_editor.html">ABox browser</a>
     </nav>
     <div class="header">
@@ -647,7 +648,7 @@ WHERE {
       ],
       'mobipick_box_capacity_2_part_aware': [
         mobipickInventory + ' Adds 1 storage box with capacity 2.',
-        'Expect MoveTo, Pick and Place, including manipulation of the box itself, plus one Store schema with three groundings. The drill, relay and screwdriver all fit individually.'
+        'Expect MoveTo, Pick and Place, plus one Store schema. The box can take the drill alone or the relay and screwdriver in two successive Store steps.'
       ]
     };
 

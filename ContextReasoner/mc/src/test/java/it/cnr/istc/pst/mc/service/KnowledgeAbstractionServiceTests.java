@@ -23,6 +23,9 @@ class KnowledgeAbstractionServiceTests {
         Model model = ModelFactory.createDefaultModel();
         addGrounding(model, "one", true, true, true, true, true);
         addGrounding(model, "two", true, true, true, true, true);
+        Resource sharedTarget = model.getResource("urn:test:target-one");
+        typed(model, "task", "PickPlace").addProperty(model.createProperty(SOHO + "hasTarget"), sharedTarget);
+        typed(model, "goal", "ClearObject").addProperty(model.createProperty(SOHO + "hasTarget"), sharedTarget);
 
         AbstractionResponse response = service.abstractModel(model);
 
@@ -191,6 +194,10 @@ class KnowledgeAbstractionServiceTests {
     }
 
     private Resource typed(Model model, String id, String type) {
+        if (type.equals("MoveTo") || type.equals("PickGraspable")) {
+            model.createResource(MC + type).addProperty(org.apache.jena.vocabulary.RDFS.subClassOf,
+                    model.createResource(SOHO + "Function"));
+        }
         return model.createResource("urn:test:" + id).addProperty(RDF.type, model.createResource(MC + type));
     }
 }

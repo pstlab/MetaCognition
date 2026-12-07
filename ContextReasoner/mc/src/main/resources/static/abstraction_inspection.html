@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Metacognition Knowledge Inspection</title>
+  <title>Function inspection</title>
   <style>
     :root { --bg:#0f172a; --panel:#111827; --panel2:#1f2937; --text:#e5e7eb; --muted:#94a3b8; --accent:#38bdf8; --border:#334155; --ok:#22c55e; --err:#ef4444; }
     * { box-sizing:border-box; }
@@ -64,11 +64,12 @@
   <main class="container">
     <nav class="nav" aria-label="Metacognition tools">
       <a href="/sparql_gui.html">SPARQL console</a>
-      <a class="active" href="/abstraction_inspection.html">Knowledge inspection</a>
+      <a class="active" href="/abstraction_inspection.html">Function inspection</a>
+      <a href="/task_planning.html">Goals and tasks</a>
       <a href="/knowledge_editor.html">ABox browser</a>
     </nav>
     <header>
-      <h1>Knowledge Abstraction Inspection</h1>
+      <h1>Function inspection</h1>
       <p class="subtitle">Inspect contextual action schemas and the inferred Function and Belief Alignment meta-knowledge behind them. This view is read-only.</p>
     </header>
     <div class="toolbar">
@@ -96,8 +97,7 @@
     const setStatus=(text,kind='')=>{ statusEl.textContent=text; statusEl.className='status '+(kind||'muted'); };
     const json=value=>JSON.stringify(value,null,2);
     const human=value=>value.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replaceAll('_',' ');
-    const actionNames={MoveTo:'Move to location',PickGraspable:'Pick up object',PlaceGraspable:'Place object',StoreGraspable:'Store object'};
-    const actionName=type=>actionNames[type]||human(type);
+    const actionName=type=>type;
     const partNames={requiresAlignment:'Requires',assertsAlignment:'Adds',negatesAlignment:'Removes'};
     const roleNames={canBePerformedBy:'Robot',hasTarget:'Target',requiresCapability:'Capability',
       hasPreconditionOn:'Checks',hasEffectOn:'Changes',...partNames};

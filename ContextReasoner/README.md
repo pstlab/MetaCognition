@@ -116,16 +116,25 @@ respectively. The factual Containment region is described separately by
 `dul:hasRegion`. Give each candidate object a numeric `hasStorageDemand` in the
 same units as capacity.
 
-Store candidates require a positive demand at most the maximum, a grasp binding,
-the robot's navigation pose, and the empty capacity region. The object Pose
-transition starts at the region required by the grasp binding and ends at the
-container Pose region. The schema releases the grasp, binds the object Pose
-to the container Pose, and changes capacity
-from empty to full. This is the paper's empty-to-full model. It treats each
-successful Store as filling the container regardless of the object's demand.
-The abstraction endpoint exposes the static demand comparisons in
-`numericConstraints` and the dynamic capacity guard and transition in
-`alignmentConstraints`. Grounding details include the demand and capacity literals.
+Store requires a positive demand no greater than the available capacity, a
+grasp binding, and the robot's navigation pose. It releases the grasp, binds the
+object Pose to the container Pose, and reduces available capacity by the
+object's demand. The rule grounds this subtraction over the named capacity
+regions: the profile's empty and full endpoints and any intermediate regions
+listed with `exp:capacityState` on the Containment quality. Supply each
+intermediate level your scenario may reach.
+The abstraction endpoint exposes the demand checks in `numericConstraints`
+and the required capacity region and transition in `alignmentConstraints`.
+Grounding details include the demand and capacity literals.
+
+**Capacity changes are planning projections.** Jena describes the possible
+transition with `hasInitialValue` and `hasResultingValue` on an inferred
+alignment. It leaves the asserted `dul:hasRegion` of the Containment quality
+and the asserted `mc:hasCapacity` values intact. For a box whose asserted
+capacity is 2, the inferred `2 → 1 → 0` chain gives a planner two compatible
+steps. The asserted capacity stays at 2 through reasoning, schema export, and
+offline plan generation. An execution or observation integration would have to
+record actual state changes separately.
 
 The bundled capacity-1 scenario excludes the drill from Store because its demand
 is 2. The capacity-2 scenario includes it. Both support Pick and Place for the drill.
@@ -310,10 +319,14 @@ After starting the application:
   replace the active ABox and refresh inference. Each bundled scenario card
   describes its objects and expected results. SELECT queries use inferred
   knowledge by default. Choose raw mode to query the ontology and assertions.
-- **Knowledge inspection** at `/abstraction_inspection.html`. Select a schema to
+- **Function inspection** at `/abstraction_inspection.html`. Select a Function schema to
   see its preconditions, effects, numeric constraints, and matching actions.
   Expand an action for its directed graph and RDF or JSON details. **Schema JSON**
   exposes the full signature. Refresh this page after changing scenarios.
+- **Goals and tasks** at `/task_planning.html`. Browse production task schemas
+  and groundings on the left and production goals on the right. The center
+  shows a clickable decomposition graph. Select a goal, method, or primitive
+  step in the graph to inspect its knowledge and JSON below it.
 - **ABox Browser** at `/knowledge_editor.html`. Browse asserted entities using the
   picker or overview graph on the left. The right panel shows the selected
   entity's assertions and local graph, including qualities and regions. Select a
@@ -324,6 +337,66 @@ The inspection interface intentionally shows planning-relevant subgraphs and the
 most specific useful types instead of serializing the complete inferred closure.
 
 ## REST API
+
+### Goal and task reasoning
+
+Open **Goals and tasks** at `/task_planning.html`, or read
+`GET /metacognition/api/task-planning`. Load a scenario first. The tab lists
+inferred ProductionTask and ProductionGoal schemas and individuals.
+Selecting a grounding expands its required tasks, alternatives,
+and ordered primitive steps.
+The endpoint reads the same materialized inference as the function abstraction API.
+
+- **AtomicPickPlace** links an ordered Pick and Place for the same object and
+  robot, with a navigation path between the action regions.
+- **CompoundPickPlace** links Pick and Store for the cargo to Place for the box.
+  The box pickup is left to the planner, which can combine multiple Pick and
+  Store steps for the same box before placing it, subject to the capacity transitions.
+- **PickPlaceGraspable** is a choice among available methods for an object and destination.
+  **ClearObject** requires one such task. **ClearTable** requires one task for
+  every member of an explicitly declared, nonempty `exp:tableContents` RDF
+  list. A missing method for any member prevents inference of that table goal.
+
+The bundled MobiPick Turtle scenarios assert `exp:goalDestinationTable ex:table3`
+on the scenario. The rule resolves that object to manipulation locations linked
+by `exp:partOfTable` and uses only sites with applicable Place groundings.
+`exp:initiallyAt` and `exp:partOfTable` identify each object's source table,
+and `exp:tableContents` supplies the complete inventory for ClearTable. The
+objects being moved are asserted `InteractingObject` individuals. A ClearTable
+grounding reports its table in `sourceTable` and its object targets in
+`deliveredObjects`. Constituent task and Function IDs identify inferred individuals.
+Navigation can be checked for reachability when constructing methods. The planner
+decides where to insert `MoveTo` actions in the resulting plan.
+
+To supply a different destination, set `exp:goalDestinationTable` to the
+requested object's URI in your active scenario ABox. For example, assert
+`ex:request exp:goalDestinationTable ex:table1 .` and link an applicable site
+using `ex:place1 exp:partOfTable ex:table1 .`. Keep only the desired destination
+assertion if the request has a single destination. Sites can also be selected
+explicitly through `exp:goalDestination`. The Java example uses that form and
+has no complete table inventory.
+
+The response lists schemas grouped by task/goal type and effective planning
+method. Each grounding carries its target, destination, member IDs, and, for
+methods, ordered function IDs. A schema's `requiredPlanning` reports the
+strongest available method. Each grounding's `minimumPlanning` reports the
+least expressive formalism needed by its candidate decomposition. PickPlaceGraspable
+takes the minimum across alternatives, and ClearTable takes the maximum of
+its required tasks' minima. The tab distinguishes classical planning with an
+optional numeric method from a decomposition that requires numeric planning.
+Blank-node identifiers refer to the current inference snapshot.
+
+For HTN compilation, use `oneOf` as alternative methods, `sequence` as
+ordered subtasks, and `allOf` as required tasks without a prescribed ordering.
+Generate navigation subtasks between manipulation steps. The primitive
+conditions and effects are available from the existing abstraction API.
+For flat PDDL, compile the primitive actions and goal delivery conditions.
+The compiler still needs to encode carrying a stored object with its container,
+assign final pose or delivery predicates, and resolve shared resources across
+table members. For example, a box moved by one method can affect a later
+method. The API provides candidates and decomposition structure. Complete
+PDDL/HDDL generation, planner execution, and global plan validation are outside
+the current implementation.
 
 The application API uses the `/metacognition/api` prefix and exchanges UTF-8 JSON
 unless an endpoint explicitly says otherwise. The examples below assume
@@ -532,11 +605,12 @@ effects. The two capacity scenarios add a reachable box typed as
 | `programmatic-uc1` | Java-built example with four tables, five navigation locations, one placement site, and a milk box. Expect MoveTo candidates and Pick and Place for the milk box. |
 | `mobipick_baseline_part_aware` | MoveTo for the 12 directed navigation links, Pick for reachable objects, and Place for reachable sites. No Store candidates. |
 | `mobipick_box_capacity_1_part_aware` | MoveTo, Pick, and Place, plus one Store schema with two groundings (relay and screwdriver). Their demand is 1. The drill's demand is 2, so it remains a Pick and Place candidate only. |
-| `mobipick_box_capacity_2_part_aware` | MoveTo, Pick, and Place, plus one Store schema with three groundings (relay, screwdriver, and drill). Each fits individually. |
+| `mobipick_box_capacity_2_part_aware` | MoveTo, Pick, and Place, plus one Store schema with five groundings. Relay and screwdriver each support 2 → 1 and 1 → 0. The drill supports 2 → 0. |
 
-Store groundings are alternatives. Each requires an empty container and
-describes a transition to full. Loading or inferring the scenario leaves the
-asserted poses, grasp state, and capacity intact.
+Each Store grounding requires its initial capacity region. Steps can be combined
+when the resulting region of one Store matches the initial region of the next.
+Loading or inferring the scenario leaves the asserted poses, grasp state, and
+capacity intact.
 
 ### Add an asserted triple
 
@@ -772,6 +846,109 @@ editable ABox. Framework-level errors such as malformed JSON use Spring Boot's
 standard error response.
 
 ## Integration and usage
+
+### Planning compilation inputs
+
+| API | Extracted knowledge |
+| --- | --- |
+| `GET /knowledge/abox` | Asserted entities, RDF triples, and display labels for the initial planning state and scenario configuration. |
+| `GET /abstraction` | Abstract primitive action schemas with typed roles, alignment constraints, state conditions and effects, and numeric Store checks. |
+| `GET /abstraction/{signatureId}/groundings` | Function individuals implementing a primitive schema, with RDF participants and values. Place groundings also expose the placement site and destination object when the scenario links them. |
+| `GET /task-planning` | ProductionGoals and task/method schemas, their groundings, source and destination objects, placement sites, planning formalisms, constituent IDs, and ordered primitive Function IDs. `entityLabels` supplies RDF labels when available, keyed by resource ID. |
+| `POST /sparql/select` | Additional asserted or inferred facts, including relations and types needed by a particular compiler. |
+
+#### Export the planning inputs
+
+With the desired scenario loaded and inference refreshed, save the JSON from
+all four read endpoints. This example uses `curl` and `jq`.
+
+```bash
+set -euo pipefail
+BASE=http://localhost:8080/metacognition/api
+mkdir -p planning-export/groundings
+curl -fsS "$BASE/knowledge/abox" -o planning-export/abox.json
+curl -fsS "$BASE/abstraction" -o planning-export/actions.json
+curl -fsS "$BASE/task-planning" -o planning-export/tasks-and-goals.json
+jq -r '.schemas[].signatureId' planning-export/actions.json |
+  while IFS= read -r signature; do
+    curl -fsS "$BASE/abstraction/$signature/groundings" \
+      -o "planning-export/groundings/${signature#sha256:}.json"
+  done
+```
+
+Keep the scenario and inference fixed while exporting. If `abox.json` reports
+`inferenceDirty: true`, refresh inference before re-exporting. Join each
+method step's `function` ID to a `groundings[].id` in the primitive grounding
+files. Join task and goal `constituents` to grounding IDs in
+`tasks-and-goals.json`. IDs for rule-created individuals may change after
+inference refresh or reload. Each HTTP response is a read of the current
+model, so coordinate writers if exporting from a shared instance.
+
+#### PDDL domain and problem compilation
+
+1. **Domain.** Map each Function schema's typed parameters and shared variable
+   identities to an operator signature. Use alignment polarity to build
+   preconditions and add/delete effects. The scalar condition arrays are
+   projections of the alignments, so merge them without emitting duplicate
+   effects. Compile grasp and containment bindings into predicates and encode
+   how a contained object travels with its box.
+2. **Problem.** Use the asserted ABox for objects, initial poses, reachability,
+   and capacity. For each container, follow its Containment quality's asserted
+   `dul:hasRegion` to `mc:hasCapacity` to initialize available capacity.
+   Choose a ProductionGoal grounding and translate its `deliveredObjects`,
+   destination, and placement site into the goal conditions. In a box-assisted
+   plan a compiler-defined delivery predicate can also hold when an object
+   is inside a box delivered to that destination.
+3. **Numeric Store.** A numeric compiler can use fluents such as
+   `(available-capacity ?box)` and `(storage-demand ?cargo)`. The fragments
+   below are part of the Store operator. The full operator also needs the
+   robot-region and grasp preconditions and the storage effects. For a
+   finite-state compilation, an alternative is to encode each exported
+   capacity transition with predicates for its initial and resulting regions.
+
+```lisp
+; Numeric precondition
+(>= (available-capacity ?box) (storage-demand ?cargo))
+; Numeric effect
+(decrease (available-capacity ?box) (storage-demand ?cargo))
+```
+
+Use the grounded alternatives for admissible bindings and decomposition hints.
+A flat PDDL planner chooses when to insert `MoveTo` and pick up a loaded box.
+The API exports JSON inputs for a compiler. PDDL files and validated plans
+require an external compiler and planner.
+
+#### HTN and timeline compilation
+
+For HTN, use `sequence` as ordered subtasks, `oneOf` as alternative methods,
+and `allOf` as required tasks without a fixed ordering. Treat the compound
+method as a partial decomposition. The planner can add compatible Store steps
+and the box pickup before Place.
+
+For a timeline planner, map pose, grasp binding, containment binding, and
+available capacity to state variables. A grounded alignment supplies state
+conditions and possible transitions. Use task order and shared bindings to
+derive precedence and synchronization constraints. Supply durations, resource
+exclusivity, and temporal synchronization policies from the target planner's
+domain. The export currently supplies no durations or native timeline files.
+
+#### Behavior tree compilation
+
+The decomposition also provides input for a behavior tree compiler. An ordered
+method maps to a Sequence of primitive actions. A PickPlaceGraspable choice can map to
+a Fallback with a guard on each method, such as a capacity check before the
+Store branch. For ClearTable, choose a feasible ordering for all required
+tasks before building a Sequence, or parallelize only after checking resource
+independence.
+
+A runtime tree additionally needs robot action adapters, live condition checks,
+navigation between steps, and recovery after partial execution. In particular,
+a fallback after a failed Store must account for whether the robot is still
+holding the item or the item is already in the box. Classical and numeric
+planning describe the formalism used to select a plan. The behavior tree
+describes how to supervise execution. The API supplies the decomposition and
+bindings for a compiler. It currently exports neither a behavior tree nor
+runtime recovery behavior.
 
 ### Typical external-client workflow
 

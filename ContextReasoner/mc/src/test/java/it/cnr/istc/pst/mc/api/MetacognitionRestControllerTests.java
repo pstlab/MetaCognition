@@ -29,6 +29,9 @@ class MetacognitionRestControllerTests {
     @Autowired
     private KnowledgeAbstractionService abstraction;
 
+    @Autowired
+    private TaskPlanningController taskPlanning;
+
     @Test
     void abstractionEndpointReturnsJsonResponse() throws Exception {
         knowledge.loadMobipickUc1();
@@ -68,6 +71,108 @@ class MetacognitionRestControllerTests {
     }
 
     @Test
+    void taskDestinationsFollowTheRequestedTableAndPreserveAssertedTargets() {
+        String mcExperiment = "http://pst.istc.cnr.it/ontologies/2026/mobipick-experiment#";
+        String entities = "http://pst.istc.cnr.it/ontologies/2026/mobipick-abox#";
+        var fixture = org.apache.jena.rdf.model.ModelFactory.createDefaultModel();
+        try (var input = getClass().getResourceAsStream("/onto/aboxes/mobipick_baseline_part_aware.ttl")) {
+            org.apache.jena.riot.RDFDataMgr.read(fixture, input, org.apache.jena.riot.Lang.TURTLE);
+        } catch (java.io.IOException exception) {
+            throw new java.io.UncheckedIOException(exception);
+        }
+        var predicate = fixture.createProperty(mcExperiment + "goalDestinationTable");
+        var request = fixture.createResource(entities + "mobipick_baseline");
+        assertThat(fixture.contains(request, predicate, fixture.createResource(entities + "table3"))).isTrue();
+        for (String table : new String[] {"table3", "table1"}) {
+            var destination = fixture.createResource(entities + table);
+            fixture.removeAll(request, predicate, null);
+            fixture.add(request, predicate, destination);
+            knowledge.loadABoxScenario("test-destination-" + table, fixture);
+            var schemas = taskPlanning.taskPlanning().schemas();
+            assertThat(schemas).isNotEmpty().allSatisfy(schema ->
+                    assertThat(schema.groundings()).isNotEmpty().allSatisfy(grounding -> {
+                        assertThat(grounding.destination()).isEqualTo(destination.getURI());
+                        assertThat(grounding.placementSite()).isEqualTo(entities + "place" + table.substring(5));
+                        assertThat(grounding.deliveredObjects()).isNotEmpty()
+                                .allMatch(object -> !object.startsWith(entities + "table"));
+                        if (schema.type().equals("ClearTable")) {
+                            assertThat(grounding.target()).isNull();
+                            assertThat(grounding.sourceTable()).isIn(entities + "table1", entities + "table2");
+                        } else {
+                            assertThat(grounding.target()).isNotNull().doesNotStartWith(entities + "table");
+                        }
+                        if (schema.type().equals("AtomicPickPlace")) {
+                            assertThat(grounding.target()).isIn(entities + "drill1", entities + "relay1", entities + "screwdriver1");
+                            assertThat(grounding.sourceTable()).isIn(entities + "table1", entities + "table2");
+                            var place = grounding.steps().get(1);
+                            assertThat(place.target()).isEqualTo(grounding.target());
+                            assertThat(place.destination()).isEqualTo(destination.getURI());
+                            assertThat(place.placementSite()).isEqualTo(grounding.placementSite());
+                        }
+                    }));
+        }
+    }
+
+    @Test
+    void taskPlanningExposesAlternativesCompleteTableGoalsAndPlanningRequirements() throws Exception {
+        for (String scenario : new String[] {"baseline", "box_capacity_1", "box_capacity_2"}) {
+            mvc.perform(post("/metacognition/api/knowledge/scenarios/{scenarioId}/load",
+                    "mobipick_" + scenario + "_part_aware")).andExpect(status().isOk());
+            var result = mvc.perform(get("/metacognition/api/task-planning"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.schemas[?(@.type == 'AtomicPickPlace')]").isNotEmpty())
+                    .andExpect(jsonPath("$.schemas[?(@.type == 'ClearObject')]").isNotEmpty());
+            if (scenario.equals("baseline")) {
+                result.andExpect(jsonPath("$.schemas[?(@.type == 'CompoundPickPlace')]").isEmpty())
+                        .andExpect(jsonPath("$.schemas[?(@.type == 'ClearTable')].groundings[*]").isNotEmpty());
+            } else {
+                result.andExpect(jsonPath("$.schemas[?(@.type == 'CompoundPickPlace')].requiredPlanning")
+                                .value(org.hamcrest.Matchers.contains("NumericPlanning")))
+                        .andExpect(jsonPath("$.schemas[?(@.type == 'ClearTable' && @.requiredPlanning == 'NumericPlanning')]")
+                                .isNotEmpty());
+                var report = taskPlanning.taskPlanning();
+                var methods = report.schemas().stream()
+                        .filter(schema -> schema.type().equals("CompoundPickPlace"))
+                        .flatMap(schema -> schema.groundings().stream()).toList();
+                assertThat(methods).isNotEmpty().allSatisfy(method -> {
+                    assertThat(method.container()).endsWith("#box1");
+                    assertThat(method.steps()).extracting(TaskPlanningController.Step::role)
+                            .containsExactly("pickStep", "storeStep", "placeStep");
+                    assertThat(method.steps().get(1).target()).isEqualTo(method.target());
+                    assertThat(method.steps().get(2).target()).isEqualTo(method.container());
+                });
+                assertThat(methods.stream().anyMatch(method -> method.target().endsWith("#drill1")))
+                        .isEqualTo(scenario.equals("box_capacity_2"));
+                if (scenario.equals("box_capacity_2")) {
+                    var relayStores = methods.stream().map(method -> method.steps().get(1))
+                            .filter(step -> step.target().endsWith("#relay1")).toList();
+                    var screwdriverStores = methods.stream().map(method -> method.steps().get(1))
+                            .filter(step -> step.target().endsWith("#screwdriver1")).toList();
+                    assertThat(relayStores).anySatisfy(first -> {
+                        assertThat(first.capacityTransition().initialRegion()).endsWith("#box1_capacity_region");
+                        assertThat(screwdriverStores).anySatisfy(second -> {
+                            assertThat(second.capacityTransition().initialRegion())
+                                    .isEqualTo(first.capacityTransition().resultingRegion());
+                            assertThat(second.capacityTransition().resultingRegion()).endsWith("#box1_full_region");
+                        });
+                    });
+                }
+                var methodIds = methods.stream().map(TaskPlanningController.Grounding::id).toList();
+                var numericTaskIds = report.schemas().stream().filter(schema -> schema.type().equals("PickPlaceGraspable"))
+                        .flatMap(schema -> schema.groundings().stream())
+                        .filter(task -> task.constituents().stream().anyMatch(methodIds::contains))
+                        .map(TaskPlanningController.Grounding::id).toList();
+                assertThat(report.schemas().stream()
+                        .filter(schema -> schema.type().startsWith("Clear") && schema.requiredPlanning().equals("NumericPlanning"))
+                        .flatMap(schema -> schema.groundings().stream()).toList()).isNotEmpty().allSatisfy(goal -> {
+                            assertThat(goal.constituents()).anyMatch(numericTaskIds::contains);
+                            assertThat(goal.minimumPlanning()).isEqualTo("ClassicalPlanning");
+                        });
+            }
+        }
+    }
+
+    @Test
     void storeGroundingsRespectCapacityAndKeepOversizedObjectsPlaceable() throws Exception {
         for (int capacity : new int[] {1, 2}) {
             mvc.perform(post("/metacognition/api/knowledge/scenarios/{scenarioId}/load",
@@ -79,7 +184,7 @@ class MetacognitionRestControllerTests {
             assertThat(store).hasSize(1).allSatisfy(schema ->
                     assertThat(schema.numericConstraints()).extracting(constraint -> constraint.operator())
                             .containsExactly(">", "<="));
-            assertThat(store.get(0).groundingCount()).isEqualTo(capacity + 1);
+            assertThat(store.get(0).groundingCount()).isEqualTo(capacity == 2 ? 5 : 2);
             var alignments = store.get(0).alignmentConstraints();
             var grasp = alignments.stream().filter(alignment ->
                     alignment.association().equals("requiresAlignment")

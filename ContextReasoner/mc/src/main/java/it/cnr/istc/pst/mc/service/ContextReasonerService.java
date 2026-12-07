@@ -217,6 +217,7 @@ public class ContextReasonerService {
 
             log.debug("Asserted static object {}", sObj.getURI());
 
+            Resource destinationTable = sObj;
             sObj = this.model.assertStaticObject(
                 "table2", 
                 new double[] {
@@ -362,6 +363,12 @@ public class ContextReasonerService {
                 new double[] { 18.45, 15.18, 0.80 },
                 new double[] { 0.0, 0.0, 0.0, 1.0 });
             this.model.assertNavigationConnection(manipulationLocation, placementLocation);
+            String experiment = "http://pst.istc.cnr.it/ontologies/2026/mobipick-experiment#";
+            var scenarioModel = this.model.getModel();
+            scenarioModel.add(scenarioModel.createResource(experiment + "programmaticUc1"),
+                    scenarioModel.createProperty(experiment + "goalDestination"), placementLocation);
+            scenarioModel.add(placementLocation, scenarioModel.createProperty(experiment + "partOfTable"),
+                    destinationTable);
             log.debug("Asserted manipulation destination {} reachable from {}",
                 placementLocation.getURI(), manipulationLocation.getURI());
 

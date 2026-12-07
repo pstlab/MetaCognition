@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Goals and tasks</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#0f172a;color:#e5e7eb;font:16px system-ui}
+    main{max-width:1400px;margin:auto;padding:32px 20px 48px}nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+    nav a,button{padding:9px 13px;border:1px solid #334155;border-radius:10px;color:inherit;background:#1e293b;font:inherit}
+    nav a{text-decoration:none}nav a[aria-current]{border-color:#38bdf8}
+    button,summary{cursor:pointer}p,#status{color:#bac7d8}section{border:1px solid #334155;border-radius:14px;padding:16px;background:#111827;min-width:0}
+    .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);gap:18px;margin-top:16px;align-items:start}
+    .schema-list{display:grid;gap:8px;max-height:70vh;overflow:auto}
+    .schema-list details{margin:0}.schema-list button{display:block;width:100%;margin-top:8px;text-align:left;overflow-wrap:anywhere}
+    .schema-list small{display:block;color:#bac7d8;margin-top:3px}.schema-list button[aria-pressed=true]{border-color:#38bdf8}
+    details{margin-top:10px;padding:10px;border:1px solid #334155;border-radius:8px;overflow-wrap:anywhere}
+    ol,ul{padding-left:22px}li{margin:6px 0}pre{overflow:auto}h2{margin-top:0}
+    .network,.network-children{list-style:none;padding:0;margin:0}
+    .network{max-height:54vh;overflow:auto;padding:12px;background:#0b1220;border-radius:10px}
+    .network li{position:relative;margin:0;padding:5px 0}
+    .network button{text-align:left;overflow-wrap:anywhere}
+    .network button[aria-pressed=true]{border-color:#38bdf8;background:#163451}
+    .network small{display:block;color:#a6bfd8;margin:4px 0}
+    .network-children{margin-left:10px;padding-left:16px;border-left:2px solid #536984}
+    .network-children>li::before{content:'';position:absolute;left:-16px;top:24px;width:13px;border-top:2px solid #536984}
+    .network-children.oneOf{border-left-style:dashed}
+    .network-children.sequence>li+li::before{content:'↓';border:0;top:17px;color:#7dd3fc}
+    .node-details{margin-top:16px;border-top:1px solid #334155}
+    .node-details dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 12px}
+    .node-details dt{color:#bac7d8}.node-details dd{margin:0;overflow-wrap:anywhere}
+    @media(max-width:900px){.layout{grid-template-columns:repeat(2,minmax(0,1fr))}#detail{grid-column:1/-1;grid-row:2}.schema-list{max-height:35vh}}
+    @media(max-width:540px){.layout{grid-template-columns:1fr}#detail{grid-row:3}}
+  </style>
+</head>
+<body>
+<main>
+  <nav aria-label="Metacognition tools">
+    <a href="/sparql_gui.html">SPARQL console</a>
+    <a href="/abstraction_inspection.html">Function inspection</a>
+    <a href="/task_planning.html" aria-current="page">Goals and tasks</a>
+    <a href="/knowledge_editor.html">ABox browser</a>
+  </nav>
+  <h1>Goals and tasks</h1>
+  <p>Inspect candidates for the active scenario, their decomposition, and the planning method they require.</p>
+  <button id="refresh">Refresh view</button> <span id="status" role="status"></span>
+  <div class="layout">
+    <section><h2>Production tasks</h2><div class="schema-list" id="tasks"></div></section>
+    <section id="detail"><p>Select a task or goal grounding to inspect its decomposition.</p></section>
+    <section><h2>Production goals</h2><div class="schema-list" id="goals"></div></section>
+  </div>
+</main>
+<script>
+  const tasks = document.getElementById('tasks');
+  const goals = document.getElementById('goals');
+  const detail = document.getElementById('detail');
+  const status = document.getElementById('status');
+  const refresh = document.getElementById('refresh');
+  const labels = {AtomicPickPlace:'Direct pick and place',CompoundPickPlace:'Pick and place using a box',
+    PickPlaceGraspable:'Pick and place',ClearObject:'Clear object',ClearTable:'Clear table',
+    pickStep:'Pick object',storeStep:'Store object',placeStep:'Place'};
+  let entityLabels = {};
+  const name = value => labels[value] || entityLabels[value]
+    || value?.split(/[#/]/).pop().replaceAll('_',' ').replace(/([a-z])(\d)/gi,'$1 $2') || '—';
+  const element = (tag, value) => {
+    const node = document.createElement(tag);
+    node.textContent = value;
+    return node;
+  };
+  const formalism = value => value === 'NumericPlanning' ? 'Numeric planning' : 'Classical planning';
+  const subject = grounding => name(grounding.target || grounding.sourceTable);
+  const compositionNames = {sequence:'Ordered steps',oneOf:'Choose one method',allOf:'Complete all tasks'};
+
+  function inspectNode(panel, schema, grounding, step) {
+    const title = step ? name(step.role) : name(schema.type);
+    const facts = step ? [
+      ['Target', step.target], ['Robot region', step.region],
+      ['Destination', step.destination], ['Placement site', step.placementSite]
+    ] : [
+      ['Source table', grounding.sourceTable], ['Destination', grounding.destination],
+      ['Placement site', grounding.placementSite], ['Container', grounding.container]
+    ];
+    const list = document.createElement('dl');
+    for (const [label, value] of facts) {
+      if (value) list.append(element('dt', label), element('dd', name(value)));
+    }
+    const raw = document.createElement('details');
+    const {groundings, ...definition} = schema;
+    raw.append(element('summary', 'Knowledge JSON'), element('pre', JSON.stringify(
+      step || {schema: definition, grounding}, null, 2)));
+    panel.replaceChildren(element('h3', title));
+    if (!step) {
+      panel.append(element('p', `${formalism(grounding.minimumPlanning)}${grounding.minimumPlanning !== schema.requiredPlanning ? ' · Numeric option available' : ''}`),
+        element('p', `Objects to deliver · ${grounding.deliveredObjects.map(name).join(', ')}`));
+      if (schema.type === 'CompoundPickPlace') {
+        panel.append(element('p', 'The planner can load more items before moving the box, subject to its remaining capacity.'));
+      }
+    }
+    if (list.childElementCount) panel.append(list);
+    if (step?.capacityTransition) {
+      const {before, after} = step.capacityTransition;
+      panel.append(element('p', `Available capacity · ${before} → ${after}`));
+    }
+    panel.append(raw);
+  }
+
+  function networkNode(schema, grounding, byId, select) {
+    const item = document.createElement('li');
+    const button = element('button', `${name(schema.type)} · ${subject(grounding)}`);
+    button.setAttribute('aria-pressed', 'false');
+    button.onclick = () => select(button, schema, grounding);
+    item.append(button, element('small', compositionNames[schema.composition]));
+    const children = document.createElement(schema.composition === 'sequence' ? 'ol' : 'ul');
+    children.className = 'network-children ' + schema.composition;
+    if (grounding.steps.length) {
+      grounding.steps.forEach((step, index) => {
+        const child = document.createElement('li');
+        const capacity = step.capacityTransition;
+        const transition = capacity ? ` · capacity ${capacity.before} → ${capacity.after}` : '';
+        const stepButton = element('button', `${index + 1}. ${name(step.role)} · ${name(step.target)}${transition}`);
+        stepButton.setAttribute('aria-pressed', 'false');
+        stepButton.onclick = () => select(stepButton, schema, grounding, step);
+        child.append(stepButton);
+        children.append(child);
+      });
+    } else {
+      for (const id of grounding.constituents) {
+        const member = byId.get(id);
+        if (member) children.append(networkNode(member.schema, member.grounding, byId, select));
+      }
+    }
+    if (children.childElementCount) item.append(children);
+    return item;
+  }
+
+  function show(schema, grounding, button, byId) {
+    document.querySelectorAll('.schema-list button').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    const graph = document.createElement('ul');
+    graph.className = 'network';
+    graph.setAttribute('aria-label', 'Task decomposition graph');
+    const panel = document.createElement('div');
+    panel.className = 'node-details';
+    panel.setAttribute('aria-live', 'polite');
+    const select = (nodeButton, nodeSchema, nodeGrounding, step) => {
+      graph.querySelectorAll('button').forEach(node => node.setAttribute('aria-pressed', String(node === nodeButton)));
+      inspectNode(panel, nodeSchema, nodeGrounding, step);
+    };
+    const root = networkNode(schema, grounding, byId, select);
+    graph.append(root);
+    select(root.firstElementChild, schema, grounding);
+    detail.replaceChildren(element('h2', `${name(schema.type)} · ${subject(grounding)}`),
+      element('p', 'Select a node to inspect its knowledge details.'), graph, panel);
+  }
+  async function load() {
+    refresh.disabled = true;
+    status.textContent = 'Loading…';
+    try {
+      const response = await fetch('/metacognition/api/task-planning');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const payload = await response.json();
+      entityLabels = payload.entityLabels || {};
+      const byId = new Map();
+      tasks.replaceChildren();
+      goals.replaceChildren();
+      detail.replaceChildren(element('p','Select a task or goal grounding to inspect its decomposition.'));
+      let goalCount = 0;
+      let taskCount = 0;
+      for (const schema of payload.schemas) {
+        const isGoal = schema.type === 'ClearObject' || schema.type === 'ClearTable';
+        const group = document.createElement('details');
+        group.open = true;
+        group.append(element('summary', `${schema.type} · ${schema.groundings.length}`));
+        for (const grounding of schema.groundings) {
+          byId.set(grounding.id,{schema,grounding});
+          const button = element('button', `${subject(grounding)} → ${name(grounding.destination)}${grounding.container ? ' via ' + name(grounding.container) : ''}`);
+          const optional = grounding.minimumPlanning !== schema.requiredPlanning ? ' · Numeric option' : '';
+          button.append(element('small', `${formalism(grounding.minimumPlanning)}${optional}`));
+          button.setAttribute('aria-pressed','false');
+          button.onclick = () => show(schema,grounding,button,byId);
+          group.append(button);
+          if (isGoal) goalCount++;
+          else taskCount++;
+        }
+        (isGoal ? goals : tasks).append(group);
+      }
+      status.textContent = goalCount || taskCount ? `${taskCount} inferred tasks · ${goalCount} inferred goals`
+        : 'No inferred tasks or goals. Load a scenario with a goal destination in the SPARQL console.';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally { refresh.disabled = false; }
+  }
+  refresh.onclick = load;
+  load();
+</script>
+</body>
+</html>

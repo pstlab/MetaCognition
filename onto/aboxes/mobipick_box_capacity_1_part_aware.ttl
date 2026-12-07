@@ -12,7 +12,7 @@ ex:agent a mc:EmbodiedAgent ;
     dul:hasConstituent ex:robot .
 
 ex:mobipick_box_capacity_1 a owl:Ontology ;
-    exp:goalDestination ex:place3 ;
+    exp:goalDestinationTable ex:table3 ;
     rdfs:comment "MobiPick scenario with a reachable box and a capacity of 1 storage units." ;
     owl:imports <http://pst.istc.cnr.it/ontologies/2026/metacognition> .
 
@@ -244,6 +244,7 @@ ex:screwdriver1_pose a mc:Pose ;
     dul:hasRegion ex:region_place1 .
 
 ex:table1 a mc:EnvironmentObject ;
+    exp:tableContents ( ex:relay1 ex:screwdriver1 ) ;
     dul:hasQuality ex:table1_orientation,
         ex:table1_pose .
 
@@ -254,6 +255,7 @@ ex:table1_pose a mc:Pose ;
     dul:hasRegion ex:region_place1 .
 
 ex:table2 a mc:EnvironmentObject ;
+    exp:tableContents ( ex:drill1 ex:box1 ) ;
     dul:hasQuality ex:table2_orientation,
         ex:table2_pose .
 

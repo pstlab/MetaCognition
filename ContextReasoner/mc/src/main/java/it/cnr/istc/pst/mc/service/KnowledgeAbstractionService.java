@@ -145,6 +145,9 @@ public class KnowledgeAbstractionService {
         for (Role role : FUNCTION_ROLES) {
             collectStatements(model, function, role.uri(), statements, participants);
         }
+        String context = "http://pst.istc.cnr.it/ontologies/2026/mobipick-experiment#";
+        collectStatements(model, function, context + "placementSite", statements, participants);
+        collectStatements(model, function, context + "destinationObject", statements, participants);
         for (AlignmentRole role : ALIGNMENT_ROLES) {
             Property property = model.createProperty(role.uri());
             for (org.apache.jena.rdf.model.Statement statement : model.listStatements(function, property, (RDFNode) null).toList()) {
@@ -246,7 +249,9 @@ public class KnowledgeAbstractionService {
     }
 
     private Grounding inspect(Model model, Resource function) {
-        TypeRef functionType = selectType(model, function);
+        String root = NS_SOHO + "Function";
+        TypeRef functionType = selectMostSpecificType(model, function, GENERIC_TYPES,
+                uri -> uri.equals(root) || isSubclassOf(model, uri, root));
         if (functionType == null) {
             return null;
         }
@@ -499,9 +504,15 @@ public class KnowledgeAbstractionService {
 
     /** Selects one stable leaf type, suppressing the inferred superclass closure. */
     private TypeRef selectMostSpecificType(Model model, Resource resource, Set<String> ignoredTypes) {
+        return selectMostSpecificType(model, resource, ignoredTypes, uri -> true);
+    }
+
+    private TypeRef selectMostSpecificType(Model model, Resource resource, Set<String> ignoredTypes,
+            java.util.function.Predicate<String> typeFilter) {
         Set<String> candidates = model.listObjectsOfProperty(resource, RDF.type).toList().stream()
                 .filter(RDFNode::isURIResource).map(RDFNode::asResource).map(Resource::getURI)
-                .filter(uri -> !ignoredTypes.contains(uri)).collect(Collectors.toCollection(TreeSet::new));
+                .filter(uri -> !ignoredTypes.contains(uri)).filter(typeFilter)
+                .collect(Collectors.toCollection(TreeSet::new));
         Set<String> leastSpecific = candidates.stream().filter(candidate -> candidates.stream()
                 .anyMatch(other -> !candidate.equals(other) && isSubclassOf(model, other, candidate)))
                 .collect(Collectors.toSet());
@@ -597,7 +608,7 @@ public class KnowledgeAbstractionService {
                             NumericProperty demand = new NumericProperty(target.variable(), STORAGE_DEMAND);
                             return java.util.stream.Stream.of(
                                     new NumericConstraint(demand, ">", null, 0),
-                                    new NumericConstraint(demand, "<=", new NumericProperty(empty, CAPACITY_MAX), null));
+                                    new NumericConstraint(demand, "<=", new NumericProperty(empty, CAPACITY), null));
                         }))
                 .distinct().toList();
     }

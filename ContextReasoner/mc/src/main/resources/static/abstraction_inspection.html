@@ -5,22 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Function inspection</title>
   <style>
-    :root { --bg:#0f172a; --panel:#111827; --panel2:#1f2937; --text:#e5e7eb; --muted:#94a3b8; --accent:#38bdf8; --border:#334155; --ok:#22c55e; --err:#ef4444; }
-    * { box-sizing:border-box; }
-    body { margin:0; min-height:100vh; font-family:Inter,Arial,sans-serif; background:linear-gradient(180deg,#020617 0%,var(--bg) 100%); color:var(--text); }
-    .container { max-width:1400px; margin:auto; padding:32px 20px 48px; }
-    .nav { display:flex; gap:8px; margin-bottom:22px; flex-wrap:wrap; }
-    .nav a { color:var(--muted); text-decoration:none; padding:9px 13px; border-radius:10px; border:1px solid var(--border); }
-    .nav a.active,.nav a:hover { color:var(--text); background:#1e293b; border-color:var(--accent); }
-    h1 { margin:0 0 8px; font-size:30px; }
+
     h2,h3 { margin:0; }
     .subtitle,.muted { color:var(--muted); line-height:1.5; }
-    .subtitle { margin:0; }
-    .toolbar { display:flex; justify-content:space-between; gap:14px; align-items:center; margin:24px 0 16px; }
+
     button { border:0; border-radius:11px; padding:10px 14px; font:inherit; font-weight:600; cursor:pointer; background:linear-gradient(135deg,var(--accent),#0ea5e9); color:#082f49; }
     button:disabled { opacity:.6; cursor:wait; }
     .layout { display:grid; grid-template-columns:minmax(280px,1fr) minmax(0,2fr); gap:20px; align-items:start; }
-    .card { background:rgba(17,24,39,.92); border:1px solid var(--border); border-radius:18px; padding:18px; box-shadow:0 10px 30px rgba(0,0,0,.22); }
+
     .schema-list { display:flex; flex-direction:column; gap:10px; margin-top:14px; max-height:calc(100vh - 260px); overflow:auto; }
     .schema { width:100%; text-align:left; color:var(--text); background:#0b1220; border:1px solid var(--border); padding:14px; }
     .schema:hover,.schema.selected { border-color:var(--accent); background:#172033; transform:none; }
@@ -59,26 +51,28 @@
     .status.ok { color:var(--ok); } .status.err { color:var(--err); }
     @media(max-width:850px) { .layout { grid-template-columns:1fr; } .schema-list { max-height:none; } }
   </style>
+  <link rel="stylesheet" href="/metacognition.css">
 </head>
 <body>
   <main class="container">
     <nav class="nav" aria-label="Metacognition tools">
-      <a href="/sparql_gui.html">SPARQL console</a>
-      <a class="active" href="/abstraction_inspection.html">Function inspection</a>
-      <a href="/task_planning.html">Goals and tasks</a>
-      <a href="/knowledge_editor.html">ABox browser</a>
-    </nav>
-    <header>
-      <h1>Function inspection</h1>
-      <p class="subtitle">Inspect contextual action schemas and the inferred Function and Belief Alignment meta-knowledge behind them. This view is read-only.</p>
-    </header>
+    <a href="/sparql_gui.html" title="Load a scenario and query the knowledge graph.">SPARQL console</a>
+    <a href="/abstraction_inspection.html" aria-current="page" title="Explore inferred action schemas and the grounded actions that share them.">Function inspection</a>
+    <a href="/task_planning.html" title="Explore inferred goals, task decompositions, and their planning requirements.">Goals and tasks</a>
+    <a href="/knowledge_editor.html" title="Browse the physical entities and asserted facts in the active scenario.">ABox browser</a>
+  </nav>
+    <header class="page-header">
+    <h1>Function inspection</h1>
+    <p class="subtitle">Explore inferred action schemas and the grounded actions that share them.</p>
+    <details class="help"><summary>About this view</summary><p>These are candidate actions. Their Belief Alignments describe conditions and prospective effects. They do not update the current ABox.</p></details>
+  </header>
     <div class="toolbar">
-      <span id="status" class="status muted">Loading abstraction…</span>
-      <button id="refresh">Refresh inferred knowledge</button>
+      <span id="status" class="status muted" role="status">Loading abstraction…</span>
+      <button id="refresh" class="primary" title="Read the current inference results again">Refresh view</button>
     </div>
     <div class="layout">
       <aside class="card">
-        <h2>Function schemas</h2>
+        <div class="heading-with-help"><h2>Function schemas</h2><details class="help"><summary>Help</summary><p>A schema groups actions that share the same typed roles and alignment patterns. Select a schema to inspect the individual actions that match it.</p></details></div>
         <div id="schemas" class="schema-list"></div>
       </aside>
       <section class="card">
@@ -97,7 +91,7 @@
     const setStatus=(text,kind='')=>{ statusEl.textContent=text; statusEl.className='status '+(kind||'muted'); };
     const json=value=>JSON.stringify(value,null,2);
     const human=value=>value.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replaceAll('_',' ');
-    const actionName=type=>type;
+    const actionName=type=>human(type);
     const partNames={requiresAlignment:'Requires',assertsAlignment:'Adds',negatesAlignment:'Removes'};
     const roleNames={canBePerformedBy:'Robot',hasTarget:'Target',requiresCapability:'Capability',
       hasPreconditionOn:'Checks',hasEffectOn:'Changes',...partNames};
@@ -149,7 +143,7 @@
     function renderDetail(payload){
       detailEl.className=''; detailEl.replaceChildren();
       const heading=document.createElement('h2'); heading.textContent=actionName(payload.schema.functionType);
-      const note=document.createElement('p'); note.className='muted'; note.textContent=`${payload.groundings.length} matching actions. Open an action below to see its graph and RDF details.`;
+      const note=document.createElement('p'); note.className='muted'; note.textContent=`${payload.groundings.length} matching actions. Open an action below to see its graph and RDF details. Drag graph nodes to make edge labels easier to read.`;
       const constraints=document.createElement('div'); constraints.className='constraint-panel';
       (payload.schema.alignmentConstraints||[]).forEach(constraint=>{
         const row=document.createElement('div'); row.className='constraint-row';

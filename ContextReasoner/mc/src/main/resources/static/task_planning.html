@@ -5,12 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Goals and tasks</title>
   <style>
-    *{box-sizing:border-box}body{margin:0;background:#0f172a;color:#e5e7eb;font:16px system-ui}
-    main{max-width:1400px;margin:auto;padding:32px 20px 48px}nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
-    nav a,button{padding:9px 13px;border:1px solid #334155;border-radius:10px;color:inherit;background:#1e293b;font:inherit}
-    nav a{text-decoration:none}nav a[aria-current]{border-color:#38bdf8}
-    button,summary{cursor:pointer}p,#status{color:#bac7d8}section{border:1px solid #334155;border-radius:14px;padding:16px;background:#111827;min-width:0}
-    .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);gap:18px;margin-top:16px;align-items:start}
+
+    button{padding:9px 13px;border:1px solid #334155;border-radius:10px;color:inherit;background:#1e293b;font:inherit}
+
+    button,summary{cursor:pointer}p,#status{color:#bac7d8}
+    .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);gap:18px;align-items:start}
     .schema-list{display:grid;gap:8px;max-height:70vh;overflow:auto}
     .schema-list details{margin:0}.schema-list button{display:block;width:100%;margin-top:8px;text-align:left;overflow-wrap:anywhere}
     .schema-list small{display:block;color:#bac7d8;margin-top:3px}.schema-list button[aria-pressed=true]{border-color:#38bdf8}
@@ -32,22 +31,26 @@
     @media(max-width:900px){.layout{grid-template-columns:repeat(2,minmax(0,1fr))}#detail{grid-column:1/-1;grid-row:2}.schema-list{max-height:35vh}}
     @media(max-width:540px){.layout{grid-template-columns:1fr}#detail{grid-row:3}}
   </style>
+  <link rel="stylesheet" href="/metacognition.css">
 </head>
 <body>
-<main>
-  <nav aria-label="Metacognition tools">
-    <a href="/sparql_gui.html">SPARQL console</a>
-    <a href="/abstraction_inspection.html">Function inspection</a>
-    <a href="/task_planning.html" aria-current="page">Goals and tasks</a>
-    <a href="/knowledge_editor.html">ABox browser</a>
+<main class="container">
+  <nav class="nav" aria-label="Metacognition tools">
+    <a href="/sparql_gui.html" title="Load a scenario and query the knowledge graph.">SPARQL console</a>
+    <a href="/abstraction_inspection.html" title="Explore inferred action schemas and the grounded actions that share them.">Function inspection</a>
+    <a href="/task_planning.html" aria-current="page" title="Explore inferred goals, task decompositions, and their planning requirements.">Goals and tasks</a>
+    <a href="/knowledge_editor.html" title="Browse the physical entities and asserted facts in the active scenario.">ABox browser</a>
   </nav>
-  <h1>Goals and tasks</h1>
-  <p>Inspect candidates for the active scenario, their decomposition, and the planning method they require.</p>
-  <button id="refresh">Refresh view</button> <span id="status" role="status"></span>
+  <header class="page-header">
+    <h1>Goals and tasks</h1>
+    <p class="subtitle">Explore inferred goals, task decompositions, and their planning requirements.</p>
+    <details class="help"><summary>About this view</summary><p>Open a group and select a grounding to see its decomposition. A goal with a classical method can also have a numeric alternative that uses a container.</p></details>
+  </header>
+  <div class="toolbar"><button id="refresh" class="primary">Refresh view</button><span id="status" class="status" role="status"></span></div>
   <div class="layout">
-    <section><h2>Production tasks</h2><div class="schema-list" id="tasks"></div></section>
-    <section id="detail"><p>Select a task or goal grounding to inspect its decomposition.</p></section>
-    <section><h2>Production goals</h2><div class="schema-list" id="goals"></div></section>
+    <section class="card"><div class="heading-with-help"><h2>Production tasks</h2><details class="help"><summary>Help</summary><p>Tasks describe how a goal can be achieved. A task may offer a choice of methods or an ordered sequence of functions.</p></details></div><div class="schema-list" id="tasks"></div></section>
+    <section class="card" id="detail"><p>Select a task or goal grounding to inspect its decomposition.</p></section>
+    <section class="card"><div class="heading-with-help"><h2>Production goals</h2><details class="help"><summary>Help</summary><p>Goals describe the desired outcome. A grounding ties a goal to specific scenario entities.</p></details></div><div class="schema-list" id="goals"></div></section>
   </div>
 </main>
 <script>
@@ -169,7 +172,8 @@
         const isGoal = schema.type === 'ClearObject' || schema.type === 'ClearTable';
         const group = document.createElement('details');
         group.open = true;
-        group.append(element('summary', `${schema.type} · ${schema.groundings.length}`));
+        group.title = schema.type;
+        group.append(element('summary', `${name(schema.type)} · ${schema.groundings.length}`));
         for (const grounding of schema.groundings) {
           byId.set(grounding.id,{schema,grounding});
           const button = element('button', `${subject(grounding)} → ${name(grounding.destination)}${grounding.container ? ' via ' + name(grounding.container) : ''}`);

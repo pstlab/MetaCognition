@@ -5,34 +5,41 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ABox Browser</title>
   <style>
-    :root{--bg:#0f172a;--panel:#111827;--panel2:#1f2937;--text:#e5e7eb;--muted:#94a3b8;--accent:#38bdf8;--border:#334155;--ok:#22c55e;--err:#ef4444;--warn:#f59e0b}
-    *{box-sizing:border-box} body{margin:0;min-height:100vh;font-family:Inter,Arial,sans-serif;background:linear-gradient(180deg,#020617,var(--bg));color:var(--text)}
-    .container{max-width:1400px;margin:auto;padding:32px 20px 48px}.nav{display:flex;gap:8px;margin-bottom:22px;flex-wrap:wrap}.nav a{color:var(--muted);text-decoration:none;padding:9px 13px;border-radius:10px;border:1px solid var(--border)}.nav a.active,.nav a:hover{color:var(--text);background:#1e293b;border-color:var(--accent)}
-    h1{margin:0 0 8px;font-size:30px;font-weight:700}.subtitle,.hint{color:var(--muted);line-height:1.5}.subtitle{margin:0}.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:24px 0 16px}.status{margin-left:auto;color:var(--muted)}.status.dirty{color:var(--warn)}.status.ok{color:var(--ok)}.status.err{color:var(--err)}
+
+    .subtitle,.hint{color:var(--muted);line-height:1.5}.status{margin-left:auto;color:var(--muted)}.status.dirty{color:var(--warn)}.status.ok{color:var(--ok)}.status.err{color:var(--err)}
     button{border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:600;cursor:pointer;background:linear-gradient(135deg,var(--accent),#0ea5e9);color:#082f49}button.secondary{background:#1e293b;color:var(--text);border:1px solid var(--border)}button:disabled{opacity:.5;cursor:not-allowed}
-    .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}.card{background:rgba(17,24,39,.94);border:1px solid var(--border);border-radius:16px;padding:16px}.scenario-name{color:var(--muted);margin:0 0 14px}.graph{height:430px;background:#020617;border:1px solid var(--border);border-radius:12px;overflow:hidden}.graph svg{display:block;width:100%;height:100%}.node{cursor:grab;touch-action:none}.node.dragging{cursor:grabbing}.node.selected circle{stroke:var(--warn)!important;stroke-width:4}.node text,.edge-label{pointer-events:none;user-select:none}.edge-hit{cursor:pointer;stroke:transparent;stroke-width:14}.edge.selected{stroke:var(--warn)!important;stroke-width:3}.edge-label.selected{fill:#fbbf24!important;font-weight:700}.section-title{display:flex;justify-content:space-between;gap:12px;align-items:baseline;margin:0 0 8px}.section-title h2{margin:0}.section-title span{color:var(--muted);font-size:13px}
+    .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}.scenario-name{color:var(--muted);margin:0 0 14px}.graph{height:430px;background:#020617;border:1px solid var(--border);border-radius:12px;overflow:hidden}.graph svg{display:block;width:100%;height:100%}.node{cursor:grab;touch-action:none}.node.dragging{cursor:grabbing}.node.selected circle{stroke:var(--warn)!important;stroke-width:4}.node text,.edge-label{pointer-events:none;user-select:none}.edge-hit{cursor:pointer;stroke:transparent;stroke-width:14}.edge.selected{stroke:var(--warn)!important;stroke-width:3}.edge-label.selected{fill:#fbbf24!important;font-weight:700}.section-title{display:flex;justify-content:space-between;gap:12px;align-items:baseline;margin:0 0 8px}.section-title h2{margin:0}.section-title span{color:var(--muted);font-size:13px}
     label{display:block;color:var(--muted);font-size:13px;margin:11px 0 6px}select{width:100%;padding:10px;border-radius:9px;border:1px solid var(--border);background:var(--panel2);color:var(--text);font:inherit}select:focus{outline:none;border-color:var(--accent)}.selected-info{padding:10px;border-radius:9px;background:#0b1220;color:var(--muted);font-size:12px;overflow-wrap:anywhere}.legend{display:flex;gap:14px;flex-wrap:wrap;margin:10px 0;color:var(--muted);font-size:12px}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}.resource{background:#075985}.literal{background:#713f12}
     .assertions{margin:12px 0}.assertions ul{list-style:none;padding:0;max-height:155px;overflow:auto}.assertions li+li{margin-top:5px}.assertions button{width:100%;text-align:left;overflow-wrap:anywhere;font-weight:400}.assertions button[aria-pressed=true]{border-color:var(--accent)}
     @media(max-width:760px){.layout{grid-template-columns:1fr}.graph{height:360px}.status{width:100%;margin-left:0}}
   </style>
+  <link rel="stylesheet" href="/metacognition.css">
 </head>
 <body>
 <main class="container">
-  <nav class="nav" aria-label="Metacognition tools"><a href="/sparql_gui.html">SPARQL console</a><a href="/abstraction_inspection.html">Function inspection</a><a href="/task_planning.html">Goals and tasks</a><a class="active" href="/knowledge_editor.html">ABox browser</a></nav>
-  <h1>ABox Browser</h1>
-  <p class="subtitle">Browse the asserted knowledge for the active scenario. Select an entity to see its assertions, qualities, and related resources.</p>
-  <div class="toolbar"><button id="reload" class="secondary">Refresh view</button><button id="reason">Refresh inference</button><span id="status" class="status" role="status">Loading…</span></div>
+  <nav class="nav" aria-label="Metacognition tools">
+    <a href="/sparql_gui.html" title="Load a scenario and query the knowledge graph.">SPARQL console</a>
+    <a href="/abstraction_inspection.html" title="Explore inferred action schemas and the grounded actions that share them.">Function inspection</a>
+    <a href="/task_planning.html" title="Explore inferred goals, task decompositions, and their planning requirements.">Goals and tasks</a>
+    <a href="/knowledge_editor.html" aria-current="page" title="Browse the physical entities and asserted facts in the active scenario.">ABox browser</a>
+  </nav>
+  <header class="page-header">
+    <h1>ABox browser</h1>
+    <p class="subtitle">Browse the physical entities and asserted facts in the active scenario.</p>
+    <details class="help"><summary>About this view</summary><p>The ABox records individual entities and their relationships. This view displays scenario assertions. Function inspection and Goals and tasks display deductions.</p></details>
+  </header>
+  <div class="toolbar"><button id="reload" class="secondary">Refresh view</button><button id="reason" class="primary" title="Run inference again over the current assertions">Refresh inference</button><span id="status" class="status" role="status">Loading…</span></div>
   <p class="scenario-name" id="scenarioName">No ABox scenario loaded</p>
   <div class="layout">
     <section class="card">
-      <div class="section-title"><h2>Physical ABox overview</h2><span>Select an entity to inspect its assertions</span></div>
+      <div class="section-title"><div class="heading-with-help"><h2>Physical ABox overview</h2><details class="help"><summary>Help</summary><p>The overview shows links between physical entities. Select a node or use the entity picker to see its assertions and related resources.</p></details></div><span>Select an entity to inspect its assertions</span></div>
       <label for="entityPicker">Browse entities</label>
       <select id="entityPicker"></select>
       <div class="legend"><span><i class="dot resource"></i>physical entity</span><span>Arrows follow subject → object</span><span>Drag nodes to reorganize</span></div>
       <div id="overviewGraph" class="graph"></div>
     </section>
     <section class="card">
-      <div class="section-title"><h2>Entity details</h2><span id="detailTitle">No entity selected</span></div>
+      <div class="section-title"><div class="heading-with-help"><h2>Entity details</h2><details class="help"><summary>Help</summary><p>Direct assertions have the selected entity as their subject. The graph also shows nearby resources, such as qualities and their values.</p></details></div><span id="detailTitle">No entity selected</span></div>
       <details class="assertions" open><summary id="assertionTitle">Direct assertions</summary><ul id="assertionList"></ul></details>
       <p class="selected-info" id="selection" role="status">Select an assertion or an edge to inspect it.</p>
       <div id="detailGraph" class="graph"></div>
@@ -103,7 +110,7 @@
     const overview=triples.map((triple,index)=>({triple,index})).filter(({triple})=>physicalKeys.has(termKey(triple.subject))&&triple.object.kind!=='literal'&&physicalKeys.has(termKey(triple.object)));
     drawSvg(overviewEl,overview,physical,{selectedKey:selectedRoot&&termKey(selectedRoot),onNode:selectRoot,showTypes:true});
     const detail=selectedRoot?detailTriples(selectedRoot,3):[];
-    detailTitle.textContent=selectedRoot?`${displayTerm(selectedRoot)}${typeName(selectedRoot)?` · ${typeName(selectedRoot)}`:''}`:'No entity selected';
+    detailTitle.textContent=selectedRoot?`${displayTerm(selectedRoot)}${typeName(selectedRoot)?` · ${readable(typeName(selectedRoot))}`:''}`:'No entity selected';
     const direct=selectedRoot?detail.filter(({triple})=>termKey(triple.subject)===termKey(selectedRoot)):[];
     document.getElementById('assertionTitle').textContent=`Direct assertions (${direct.length})`;
     assertionList.replaceChildren(...direct.map(({triple,index})=>{

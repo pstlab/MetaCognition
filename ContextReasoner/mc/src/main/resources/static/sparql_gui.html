@@ -1,72 +1,15 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Metacognition SPARQL Console</title>
   <style>
-    :root {
-      --bg: #0f172a;
-      --panel: #111827;
-      --panel-2: #1f2937;
-      --text: #e5e7eb;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --accent-2: #0ea5e9;
-      --border: #334155;
-      --ok: #22c55e;
-      --err: #ef4444;
-    }
-
-    * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      min-height: 100vh;
-      font-family: Inter, Arial, sans-serif;
-      background: linear-gradient(180deg, #020617 0%, #0f172a 100%);
-      color: var(--text);
-    }
-
-    .container {
-      max-width: 1400px;
-      margin: 0 auto;
-      padding: 32px 20px 48px;
-    }
-
-    .header {
-      margin-bottom: 24px;
-    }
-
-    .nav { display: flex; gap: 8px; margin-bottom: 22px; flex-wrap: wrap; }
-    .nav a { color: var(--muted); text-decoration: none; padding: 9px 13px; border-radius: 10px; border: 1px solid var(--border); }
-    .nav a.active, .nav a:hover { color: var(--text); background: #1e293b; border-color: var(--accent); }
-
-    .title {
-      margin: 0 0 8px;
-      font-size: 30px;
-      font-weight: 700;
-    }
-
-    .subtitle {
-      margin: 0;
-      color: var(--muted);
-      line-height: 1.5;
-    }
 
     .grid {
       display: grid;
-      grid-template-columns: 1.2fr 0.8fr;
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
       gap: 20px;
-    }
-
-    .card {
-      background: rgba(17, 24, 39, 0.9);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 18px;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.22);
-      backdrop-filter: blur(6px);
     }
 
     .card h2 {
@@ -110,9 +53,7 @@
       flex-wrap: wrap;
     }
 
-    .row > * {
-      flex: 1;
-    }
+    .row > * { flex: 1; min-width: 150px; }
 
     .actions {
       display: flex;
@@ -246,36 +187,35 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="/metacognition.css">
 </head>
 <body>
-  <div class="container">
+  <main class="container">
     <nav class="nav" aria-label="Metacognition tools">
-      <a class="active" href="/sparql_gui.html">SPARQL console</a>
-      <a href="/abstraction_inspection.html">Function inspection</a>
-      <a href="/task_planning.html">Goals and tasks</a>
-      <a href="/knowledge_editor.html">ABox browser</a>
-    </nav>
-    <div class="header">
-      <h1 class="title">Metacognition SPARQL Console</h1>
-      <p class="subtitle">
-        SPARQL endpoint of the Metacognition exposing the semantic representation of the scene and the 
-        outcomes of the reasoning process of the underlying Context Reasoner.
-      </p>
-    </div>
+    <a href="/sparql_gui.html" aria-current="page" title="Load a scenario and query the knowledge graph.">SPARQL console</a>
+    <a href="/abstraction_inspection.html" title="Explore inferred action schemas and the grounded actions that share them.">Function inspection</a>
+    <a href="/task_planning.html" title="Explore inferred goals, task decompositions, and their planning requirements.">Goals and tasks</a>
+    <a href="/knowledge_editor.html" title="Browse the physical entities and asserted facts in the active scenario.">ABox browser</a>
+  </nav>
+    <header class="page-header">
+    <h1>SPARQL console</h1>
+    <p class="subtitle">Load a scenario and query the knowledge graph.</p>
+    <details class="help"><summary>About this view</summary><p>The asserted graph contains facts loaded from the scenario and ontology. The inferred graph also includes deductions from the reasoner.</p></details>
+  </header>
 
     <div class="grid">
       <section class="card">
-        <h2>Query</h2>
+        <div class="heading-with-help"><h2>Query</h2><details class="help"><summary>Help</summary><p>Use a SPARQL SELECT query to retrieve facts. Switch the model to include inferred facts.</p></details></div>
 
-        <label for="endpoint">Endpoint REST</label>
-        <input id="endpoint" type="text" value="http://localhost:8080/metacognition/api/sparql/select" />
+        <label for="endpoint">REST endpoint</label>
+        <input id="endpoint" type="text" value="/metacognition/api/sparql/select" />
 
         <div class="row">
           <div>
             <label for="raw">Model to query</label>
             <select id="raw">
-              <option value="true" selected>raw = true</option>
-              <option value="false">raw = false</option>
+              <option value="true" selected>Asserted facts</option>
+              <option value="false">Asserted and inferred facts</option>
             </select>
           </div>
           <div>
@@ -306,10 +246,10 @@ WHERE {
           <button id="runBtn" class="primary">Run query</button>
           <button id="clearBtn" class="secondary">Clear</button>
           <button id="exampleBtn" class="secondary">Load default query</button>
-          <button id="copyBtn" class="secondary">Copy result to the Clipboard</button>
+          <button id="copyBtn" class="secondary">Copy result</button>
         </div>
 
-        <div id="status" class="status"></div>
+        <div id="status" class="status" role="status"></div>
       </section>
 
       <aside class="card">
@@ -336,9 +276,9 @@ WHERE {
       </div>
 
       <div id="tableContainer" class="hidden"></div>
-      <pre id="jsonOutput">Query being processed...</pre>
+      <pre id="jsonOutput">Run a query to see its results.</pre>
     </section>
-  </div>
+  </main>
 
   <script>
     const endpointEl = document.getElementById('endpoint');
@@ -494,7 +434,7 @@ WHERE {
         if (!response.ok) {
           jsonOutputEl.textContent = typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2);
           resultMetaEl.textContent = `HTTP ${response.status}`;
-          setStatus(`Errore dal backend: HTTP ${response.status}`, 'err');
+          setStatus(`Backend error: HTTP ${response.status}`, 'err');
           return;
         }
 
@@ -513,8 +453,8 @@ WHERE {
         }
       } catch (error) {
         jsonOutputEl.textContent = String(error);
-        resultMetaEl.textContent = 'Errore di rete';
-        setStatus(`Errore di rete o CORS: ${error.message}`, 'err');
+        resultMetaEl.textContent = 'Network error';
+        setStatus(`Network or CORS error: ${error.message}`, 'err');
       } finally {
         setLoading(false);
       }
